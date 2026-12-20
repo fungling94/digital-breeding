@@ -33,6 +33,7 @@ Vercel 前端不跑模型，只讀 Supabase 的結果與報告。
 | `Dockerfile`、`requirements-cloud.txt` | 容器映像 |
 | `.github/workflows/cloud-run.yml` | 推到 main 時自動建置與部署；手動觸發可順便執行一次 |
 | `deploy/gcp_setup.sh` | Google Cloud 一次性設定腳本（在 Cloud Shell 執行） |
+| `deploy/vercel_setup.sh` | 讓 Vercel 網頁以 OIDC 存取 Google Cloud 的一次性設定腳本 |
 | `supabase/migrations/20261220010000_cloud_runner.sql` | 新增 `pipeline_run`、`genotype_sample`、專用帳號 `breeding_runner`、bucket `breeding-reports` |
 
 ## 一次性設定
@@ -44,7 +45,7 @@ Vercel 前端不跑模型，只讀 Supabase 的結果與報告。
 ## 執行方式
 
 - **手動**：GitHub → Actions →「Cloud Run 預測流程」→ Run workflow；或 Google Cloud 主控台 → Cloud Run → 工作 → breeding-pipeline → 執行。
-- **由網頁觸發**（之後串 Vercel）：先在 `breeding.pipeline_run` 新增一筆 `status='queued'`，再呼叫 Cloud Run Admin API 執行工作並覆寫環境變數 `RUN_ID`。
+- **由網頁觸發**：Vercel 網頁（`web/`）的「雲端執行與報告」頁按鈕。網頁先在 `breeding.pipeline_run` 新增一筆 `status='queued'`，再以服務帳戶 `vercel-web` 呼叫 Cloud Run Admin API 執行工作並覆寫環境變數 `RUN_ID`。設定見 `web/README.md` 與 `deploy/vercel_setup.sh`。
 
 ## 安全設計
 
