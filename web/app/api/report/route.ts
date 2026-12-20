@@ -18,7 +18,9 @@ export async function GET(req: Request) {
   const [r] = await sql<{ report_path: string | null; figure_paths: string[] | null }[]>`
     select report_path, figure_paths from breeding.pipeline_run where run_id = ${run}`;
   const path = `${run}/${file}`;
-  const allowed = r && (file === "report.pdf" ? r.report_path === path : (r.figure_paths || []).includes(path));
+  // 雲端流程記錄的 report_path 含 bucket 前綴（breeding-reports/<run>/report.pdf），figure_paths 不含；兩種都接受
+  const strip = (p: string | null) => (p || "").replace(/^breeding-reports\//, "");
+  const allowed = r && (file === "report.pdf" ? strip(r.report_path) === path : (r.figure_paths || []).map(strip).includes(path));
   if (!allowed) return NextResponse.json({ error: "找不到這份報告" }, { status: 404 });
   const name = file === "report.pdf" ? `數位育種報告_${run}.pdf` : undefined;
   return NextResponse.redirect(await signedReportUrl(path, name), 302);

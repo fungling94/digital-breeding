@@ -236,3 +236,6 @@ explainer/*.pdf
 /out/
 /out_hd/
 /data/
+
+# web/（Next.js）的 lib/ 是程式碼，不是 Python 打包產物
+!web/lib/
