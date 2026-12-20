@@ -34,6 +34,7 @@ digital-breeding/
 │   ├── s6_rank.py        步驟 6：候選親本／組合排名
 │   └── s7_figs.py        步驟 7：產生報告圖
 ├── platform/         平台互動介面原型（直接用瀏覽器開啟 index.html）
+├── web/              正式網頁（Next.js，部署在 Vercel；連接 Supabase、可觸發 Cloud Run），見 web/README.md
 │   └── data/screen.json  介面使用的全面篩選結果
 ├── input_template/   種苗公司上傳資料的範本（CSV／JSON 欄位格式）
 ├── explainer/        說明動畫網頁（explainer.html）與產生影片／講義的程式
