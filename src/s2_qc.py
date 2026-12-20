@@ -92,6 +92,8 @@ rep["genotype"] = {"n_individuals": int(X.shape[0]), "n_markers": int(X.shape[1]
                    "finding": "同一非測交親本(parent1)配不同測交種(parent2)的雜交種，基因型完全相同 → 基因型矩陣實際只反映 parent1 自交系；模型改為 測交種固定效應 + 自交系標記效應，交叉驗證須以 parent1 分組避免資訊洩漏",
                    "n_parent1": int(germ.parent1.nunique()), "n_parent2_testers": int(germ.parent2.nunique()),
                    "note": "上游已做缺失率>10%、MAF<5% 過濾與平均值插補（四捨五入為整數）"}
+if X.shape[1] > 5000:  # 高密度（以親本合成）基因型：上面的 finding／note 只適用於低密度原始檔
+    rep["genotype"].pop("finding"); rep["genotype"]["note"] = "以親本高密度基因型合成雜交種：(parent1 + parent2) // 2"
 rep["blue"] = {t: {"n_hybrids": int(blue[t].notna().sum()), "mean": round(float(blue[t].mean()), 2),
                    "sd": round(float(blue[t].std()), 2)} for t in TR}
 json.dump(rep, open(f"{OUT}/qc_report.json", "w"), ensure_ascii=False, indent=1)
