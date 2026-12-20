@@ -73,9 +73,9 @@ def copy_df(conn, table: str, df: pd.DataFrame):
 # ---------------- Storage ----------------
 def _headers(extra=None):
     key = os.environ["SUPABASE_SECRET_KEY"]
-    h = {"apikey": key}
-    if not key.startswith("sb_"):  # 舊版 service_role 金鑰是 JWT，也要放在 Authorization
-        h["Authorization"] = f"Bearer {key}"
+    # apikey 與 Authorization 都要帶：只帶 apikey 時 Storage 會把請求當成匿名，私有 bucket 會回「Bucket not found」。
+    # 新版 sb_secret_ 金鑰放在 Authorization 時，Supabase 閘道會換成 service_role 身分；舊版 service_role 本身就是 JWT。
+    h = {"apikey": key, "Authorization": f"Bearer {key}"}
     h.update(extra or {})
     return h
 
