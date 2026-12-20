@@ -221,3 +221,18 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# ---- 數位育種專案：大型檔案與執行輸出（不放進 Git）----
+*.db
+*.sqlite
+*.mp4
+*.mov
+*.npy
+*.npz
+*.vcf
+*.vcf.gz
+*.parquet
+explainer/*.pdf
+/out/
+/out_hd/
+/data/

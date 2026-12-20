@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>數位育種平台原型</title>
+<meta name="claude:search" content="給種苗公司育種人員用的數位育種平台互動原型，每一頁附初學者說明與名詞解釋：列出建立作物模型的必要與選用資料集、批次匯入 CSV／VCF 並即時檢查欄位與代號、預設自動串接全球氣象資料或改接公司自有氣象資料庫、一鍵建立作物專屬預測模型，最後全面篩選每個品種在每個試驗地點的預測表現，再依育種目標過濾，告訴你在哪裡種哪個品種。示範資料為美國 G2F 玉米公開資料。深綠田野配玉米黃，像農業 SaaS 產品的操作介面。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f2e7,#0e1813);--ink:light-dark(#1b211d,#ece7da);--mut:light-dark(#59615a,#a7ab9f);--line:light-dark(#ddd5c2,#2a372f);--card:light-dark(#fffdf7,#16211b);--soft:light-dark(#efe9d9,#1c2a22);--corn:#f2c230;--cornink:light-dark(#8a6a00,#f2c230);--leaf:#4f9d47;--leafink:light-dark(#2c6b27,#8fd07f);--soil:#9a6434;--soilink:light-dark(#7c4b20,#d79a5f);--bad:light-dark(#b3261e,#ff8a80);--field:#0f2b22}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.12;margin:0}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--corn);outline-offset:2px}
+.scroll{overflow-x:auto}code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9em;overflow-wrap:anywhere}
+.wrap{max-width:1240px;margin:0 auto;padding-inline:max(16px,4vw)}
+@media(min-width:1320px){.wrap{padding-inline:0}}
+
+/* top */
+#top{background:var(--field);color:#f3eedf}
+#bar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding-block:14px}
+#brand{font-weight:900;font-size:20px;display:flex;align-items:center;gap:10px}
+#brand svg{flex:none}
+#proj{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-left:auto}
+#proj select{min-height:40px;border-radius:8px;border:1px solid #ffffff33;background:#ffffff12;color:#f3eedf;padding:0 10px}
+#proj select option{color:#111}
+.src{font-size:13px;font-weight:700;color:var(--corn);border:1px solid #f2c23066;border-radius:16px;padding:3px 11px}
+#steps{display:flex;gap:4px;padding-bottom:0;overflow-x:auto}
+#steps a{flex:1 0 auto;display:flex;gap:10px;align-items:center;padding:12px 14px 14px;color:#c9d3c4;text-decoration:none;border-bottom:4px solid transparent;min-height:56px}
+#steps a b{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#ffffff1a;font-size:14px;flex:none}
+#steps a.done b{background:var(--leaf);color:#fff}
+#steps a.on{color:#fff;border-color:var(--corn)}#steps a.on b{background:var(--corn);color:#1b1a10}
+#steps span{white-space:nowrap;font-weight:700}
+
+main{padding-block:clamp(22px,3.5vw,44px) 60px}
+.view{display:none}.view.on{display:block}
+.head{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;margin-bottom:22px}
+.head h1{font-size:clamp(26px,3.4vw,40px);font-weight:900;max-width:24em}
+.head p{margin:8px 0 0;color:var(--mut);max-width:52em}
+.btn{text-decoration:none;min-height:44px;border-radius:9px;border:0;padding:0 18px;background:var(--corn);color:#1b1a10;font-weight:700;display:inline-flex;align-items:center;gap:8px}
+.btn.g{background:transparent;border:1px solid var(--line);color:var(--ink)}
+.btn.sm{min-height:36px;padding:0 12px;font-size:14px}
+.tag{display:inline-block;font-size:13px;font-weight:700;border-radius:5px;padding:1px 8px;white-space:nowrap}
+.need{background:#4f9d4726;color:var(--leafink)}.opt{background:#9a643424;color:var(--soilink)}.auto{background:#f2c23030;color:var(--cornink)}
+.mut{color:var(--mut)}.small{font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px clamp(14px,2vw,22px)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:18px}
+.note{font-size:14px;color:var(--mut);margin-top:10px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mut);font-weight:700;white-space:nowrap}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+
+/* data view */
+#gain{display:grid;gap:10px;margin:6px 0 4px}
+.hrow{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 3.2em;gap:12px;align-items:center;font-size:15px}
+.hbar{height:22px;border-radius:5px;background:var(--leaf)}
+.hbar.y{background:var(--corn)}.hbar.s{background:var(--soil)}
+.col h2{font-size:22px;font-weight:900;display:flex;gap:10px;align-items:center;margin-bottom:4px}
+.col>p{margin:0 0 12px;color:var(--mut)}
+.item{border:1px solid var(--line);border-radius:12px;background:var(--card);margin-bottom:10px}
+.item>button{width:100%;background:none;border:0;text-align:left;padding:14px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:start}
+.item h3{font-size:18px;font-weight:700}
+.item .what{grid-column:1/-1;color:var(--mut);font-size:15px}
+.item .use{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}
+.use i{font-style:normal;font-size:13px;background:var(--soft);border-radius:5px;padding:1px 8px}
+.st{font-size:13px;font-weight:700;color:var(--leafink);white-space:nowrap}
+.item .body{display:none;padding:0 16px 16px}
+.item.open .body{display:block}
+.item .chev{transition:transform .2s}.item.open .chev{transform:rotate(180deg)}
+
+/* import */
+#drop{border:2px dashed var(--line);border-radius:16px;padding:clamp(22px,4vw,40px);text-align:center;background:var(--card);transition:border-color .15s,background .15s}
+#drop.over{border-color:var(--corn);background:var(--soft)}
+#drop h2{font-size:22px;margin:10px 0 6px}
+#drop .acts{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:14px}
+#files{display:grid;gap:14px;margin-top:18px}
+.f{border:1px solid var(--line);border-radius:14px;background:var(--card);overflow:hidden}
+.f header{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line)}
+.f header h3{font-size:17px;overflow-wrap:anywhere}
+.f header select{min-height:40px;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:0 8px;font-size:15px}
+.f .sum{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.pill{font-size:13px;font-weight:700;border-radius:14px;padding:2px 10px;white-space:nowrap}
+.pill.ok{background:#4f9d4726;color:var(--leafink)}.pill.err{background:#b3261e1f;color:var(--bad)}.pill.warn{background:#f2c23030;color:var(--cornink)}
+.f .in{padding:14px 16px;display:grid;gap:14px}
+.map{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:8px}
+.map label{display:grid;gap:2px;font-size:13px;color:var(--mut)}
+.map label b{color:var(--ink);font-size:14px}
+.map select{min-height:40px;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:0 8px;font-size:15px}
+.map .miss select{border-color:var(--bad)}
+.iss{margin:0;padding-left:20px;font-size:15px}.iss li{margin:3px 0}
+.iss .e{color:var(--bad)}.iss .w{color:var(--cornink)}
+.prev td,.prev th{font-size:13px;padding:5px 8px;white-space:nowrap}
+#ready{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+#ready li{display:flex;gap:10px;align-items:center;font-size:15px}
+#ready i{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:13px;font-weight:700;background:var(--soft);color:var(--mut)}
+#ready i.y{background:var(--leaf);color:#fff}
+
+/* weather */
+.srcs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}
+.opt-card{position:relative;display:block;border:2px solid var(--line);border-radius:14px;padding:16px 18px 16px 52px;background:var(--card);cursor:pointer}
+.opt-card input{position:absolute;left:18px;top:19px;width:20px;height:20px;accent-color:var(--leaf)}
+.opt-card:has(input:checked){border-color:var(--leaf);background:var(--soft)}
+.opt-card h3{font-size:18px;margin-bottom:4px}
+.opt-card p{margin:0;color:var(--mut);font-size:15px}
+.feeds{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px;margin-top:12px}
+.feeds div{border-left:4px solid var(--leaf);background:var(--card);border-radius:0 10px 10px 0;padding:10px 14px}
+.feeds b{display:block}.feeds span{font-size:14px;color:var(--mut)}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}
+.form label{display:grid;gap:4px;font-size:14px;color:var(--mut)}
+.form input,.form select{min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:0 10px;font-size:16px;color:var(--ink)}
+.rain{display:flex;align-items:center;gap:8px}.rain span{display:block;height:10px;border-radius:3px;background:#5b9bd5}
+
+/* model */
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;min-height:40px;border:1px solid var(--line);border-radius:20px;padding:0 14px;background:var(--card);font-size:15px;cursor:pointer;user-select:none}
+.chip input{accent-color:var(--leaf);width:16px;height:16px}
+.chip:has(input:checked){border-color:var(--leaf);background:#4f9d4720}
+.chip.dis{opacity:.5;cursor:not-allowed}
+fieldset{border:0;padding:0;margin:0 0 16px}legend{font-weight:700;margin-bottom:8px;padding:0}
+#pipe{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+#pipe li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center;font-size:15px}
+#pipe i{width:24px;height:24px;border-radius:50%;background:var(--soft);display:grid;place-items:center;font-style:normal;font-size:12px;font-weight:700}
+#pipe li.run i{background:var(--corn);color:#1b1a10}#pipe li.ok i{background:var(--leaf);color:#fff}
+#pipe small{color:var(--mut);font-size:13px;text-align:right}
+.acc{display:grid;gap:8px}
+.big{font-size:clamp(34px,4vw,48px);font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
+
+/* screen */
+#scr{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:22px;align-items:start}
+@media(max-width:900px){#scr{grid-template-columns:minmax(0,1fr)}}
+#tgt{position:sticky;top:12px}
+@media(max-width:900px){#tgt{position:static}}
+#tgt h2{font-size:19px;margin-bottom:4px}
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 16px}
+.presets button{min-height:38px;border-radius:19px;border:1px solid var(--line);background:var(--bg);padding:0 12px;font-size:14px}
+.presets button.on{border-color:var(--corn);background:#f2c23030}
+.ctl{display:grid;gap:4px;margin-bottom:14px}
+.ctl label{display:flex;justify-content:space-between;gap:8px;font-size:15px;font-weight:700}
+.ctl output{font-weight:700;color:var(--cornink);font-variant-numeric:tabular-nums}
+.ctl input[type=range]{width:100%;accent-color:var(--leaf);height:28px}
+.ctl select{min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:0 10px}
+.ctl .hint{font-size:13px;color:var(--mut);font-weight:400}
+.sites{display:flex;flex-wrap:wrap;gap:6px}
+.sites .chip{min-height:36px;font-size:14px;padding:0 10px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:12px;margin-bottom:18px}
+.kpis div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px}
+.kpis b{display:block;font-size:30px;font-weight:900;line-height:1.1;font-variant-numeric:tabular-nums}
+.kpis span{font-size:14px;color:var(--mut)}
+.wh{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:10px}
+.wh .s{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.wh .s header{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.wh .s header b{font-size:17px}.wh .s header span{font-size:13px;color:var(--mut)}
+.wh ol{margin:8px 0 0;padding:0;list-style:none;display:grid;gap:6px}
+.wh li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;font-size:14px;line-height:1.3}
+.wh li button{all:unset;cursor:pointer;font-weight:700;overflow-wrap:anywhere}
+.wh li button:focus-visible{outline:3px solid var(--corn)}
+.wh li em{font-style:normal;font-weight:900;color:var(--leafink);font-variant-numeric:tabular-nums}
+.wh li small{grid-column:1/-1;color:var(--mut);font-size:13px}
+.wh li:first-child button{color:var(--cornink)}
+#hm{border-collapse:separate;border-spacing:2px;font-size:13px;width:auto;min-width:100%}
+#hm th,#hm td{border:0;padding:0}
+#hm thead th{writing-mode:vertical-rl;height:52px;font-weight:700;padding:4px 0;text-align:left;font-size:12px}
+#hm tbody th{white-space:nowrap;padding-right:8px;font-size:13px;color:var(--ink);font-weight:500;text-align:right}
+#hm tbody th button{all:unset;cursor:pointer}
+#hm tbody tr.sel th{color:var(--cornink);font-weight:900}
+#hm td{width:30px;min-width:26px;height:24px;border-radius:3px;text-align:center;font-size:11px;font-variant-numeric:tabular-nums;color:#fff}
+#hm td.best{outline:2px solid var(--corn);outline-offset:-2px;font-weight:700}
+.legend{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mut);flex-wrap:wrap}
+.legend span{display:inline-block;width:110px;height:10px;border-radius:3px;background:linear-gradient(90deg,#7a4a22,#c49a6c,#e7e2d3,#7fbf6e,#256b2a)}
+#rk td,#rk th{font-size:14px;padding:7px 8px}
+#rk tr{cursor:pointer}#rk tbody tr:hover{background:var(--soft)}#rk tr.sel{background:#f2c23026}
+#det .bars{display:grid;gap:5px;margin-top:10px}
+.brow{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr) 3.6em;gap:8px;align-items:center;font-size:14px}
+.brow .tr{position:relative;height:18px}
+.brow .tr i{position:absolute;top:0;bottom:0;border-radius:3px}
+.brow .tr:before{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--mut)}
+.sec{margin-top:26px}.sec>h2{font-size:21px;font-weight:900;margin-bottom:4px}.sec>p{margin:0 0 12px;color:var(--mut)}
+.help{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--corn);border-radius:12px;margin:0 0 24px}
+.help summary{cursor:pointer;padding:14px 18px;font-weight:900;font-size:17px;min-height:44px;list-style-position:inside}
+.help .hb2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:8px 32px;padding:0 20px 18px}
+.help h4{font-size:15px;margin:12px 0 4px;color:var(--leafink)}
+.help p,.help li,.help dd{font-size:15.5px;line-height:1.65}
+.help p{margin:0}.help ol,.help ul{margin:0;padding-left:22px}.help li{margin:3px 0}
+.help dl{margin:0}.help dt{font-weight:700;font-size:15px;margin-top:8px}.help dd{margin:0;color:var(--mut)}
+#copyok{font-size:14px;color:var(--leafink);margin-left:8px}
+#load{padding:40px 0;color:var(--mut)}
+footer{border-top:1px solid var(--line);padding-block:18px 30px;font-size:14px;color:var(--mut)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut);font-size:12px}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header id="top">
+ <div class="wrap">
+  <div id="bar">
+   <div id="brand"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><path d="M15 28V9" stroke="#8fd07f" stroke-width="2.4" fill="none"/><path d="M15 17c-5-1-8-4-9-9 5 0 8 3 9 9zm0-4c4-1 7-4 8-8-4 0-7 3-8 8z" fill="#4f9d47"/><ellipse cx="15" cy="7" rx="3.2" ry="5.5" fill="#f2c230"/></svg>數位育種平台</div>
+   <div id="proj">
+    <label class="small" for="crop" style="color:#c9d3c4">專案</label>
+    <select id="crop"><option>玉米・G2F 示範專案</option><option disabled>新增作物專案…</option></select>
+    <span class="src">示範資料：美國 G2F 玉米公開資料</span>
+   </div>
+  </div>
+  <nav id="steps" aria-label="流程">
+   <a href="#data" data-v="data"><b>1</b><span>資料規格</span></a>
+   <a href="#import" data-v="import"><b>2</b><span>匯入與驗證</span></a>
+   <a href="#weather" data-v="weather"><b>3</b><span>環境資料整合</span></a>
+   <a href="#model" data-v="model"><b>4</b><span>建立預測模型</span></a>
+   <a href="#screen" data-v="screen"><b>5</b><span>全面篩選（G×E）</span></a>
+  </nav>
+ </div>
+</header>
+
+<main class="wrap">
+
+<!-- 1 DATA -->
+<section class="view" id="v-data">
+ <div class="head">
+  <div><h1>建模需 6 項必要資料集；選用資料集可提升預測準確度</h1>
+  <p>展開各資料集可檢視欄位定義與範例；「複製範本」可貼入試算表填寫。germplasm_id（品系代號）與 study_id（試驗場次代號）為跨表關聯鍵，各表須一致。</p></div>
+  <a class="btn" href="#import">前往資料匯入</a>
+ </div>
+ <div class="card" style="margin-bottom:22px">
+  <h3 style="font-size:18px">各資料層對環境內籽粒產量預測準確度之貢獻</h3>
+  <p class="small mut" style="margin:4px 0 12px">驗證情境：未參與訓練之新自交系 × 已試驗環境；指標為環境內 Pearson 相關係數 r（G2F 玉米原型）</p>
+  <div id="gain"></div>
+ </div>
+ <div class="grid2">
+  <div class="col"><h2><span class="tag need">必要</span>必要資料集</h2><p>任一項缺漏時，系統於匯入階段即停止並列出缺漏項目。</p><div id="reqList"></div></div>
+  <div class="col"><h2><span class="tag opt">選用</span>選用資料集</h2><p>非建模必要；氣象與土壤資料預設依試驗座標由全球資料庫自動擷取。</p><div id="optList"></div></div>
+ </div>
+</section>
+
+<!-- 2 IMPORT -->
+<section class="view" id="v-import">
+ <div class="head">
+  <div><h1>批次匯入：自動辨識資料集、欄位對應與資料驗證</h1>
+  <p>支援 CSV、TSV、VCF，可同時選取多個檔案。欄位名稱與範本不同時，可於下方手動指定對應；所有檢核於本機瀏覽器執行，檔案不會上傳。</p></div>
+ </div>
+ <div class="grid2" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr)">
+  <div>
+   <div id="drop">
+    <svg width="54" height="54" viewBox="0 0 54 54" aria-hidden="true"><rect x="9" y="6" width="30" height="40" rx="4" fill="var(--soft)" stroke="var(--line)" stroke-width="2"/><path d="M15 16h18M15 22h18M15 28h12" stroke="var(--mut)" stroke-width="2"/><circle cx="39" cy="38" r="11" fill="var(--corn)"/><path d="M39 32v12m-5-5 5 5 5-5" stroke="#1b1a10" stroke-width="2.4" fill="none" transform="rotate(180 39 38)"/></svg>
+    <h2>拖放檔案至此</h2>
+    <div class="mut small">品系名錄、基因型（VCF 或 0/1/2 矩陣）、試驗場次、小區觀測、性狀定義，以及選用資料集</div>
+    <div class="acts">
+     <label class="btn" for="fileIn" tabindex="0" id="pick">選擇檔案</label>
+     <input type="file" id="fileIn" multiple accept=".csv,.tsv,.txt,.vcf,.gz" hidden>
+     <button class="btn g" id="demo">載入範例資料（含常見錯誤）</button>
+    </div>
+   </div>
+   <div id="files"></div>
+  </div>
+  <aside class="card" style="align-self:start">
+   <h3 style="font-size:18px;margin-bottom:10px">建模必要條件檢核</h3>
+   <ul id="ready"></ul>
+   <p class="note" id="readyNote"></p>
+   <a class="btn" href="#weather" id="toW" style="margin-top:8px">下一步：環境資料整合</a>
+   <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
+   <h3 style="font-size:16px;margin-bottom:6px">本專案已匯入資料</h3>
+   <table class="small"><tbody id="already"></tbody></table>
+  </aside>
+ </div>
+</section>
+
+<!-- 3 WEATHER -->
+<section class="view" id="v-weather">
+ <div class="head">
+  <div><h1>環境資料整合：預設串接全球氣象與土壤資料庫，亦可介接自有資料</h1>
+  <p>系統依各試驗場次之經緯度及播種至收穫期間，擷取每日氣象與土壤資料，並依作物生育期彙整為模型使用之環境共變量（environmental covariates）。</p></div>
+ </div>
+ <div class="srcs" role="radiogroup" aria-label="氣象資料來源">
+  <label class="opt-card"><input type="radio" name="wx" value="global" checked><h3>全球公開資料庫 <span class="tag auto">預設</span></h3><p>無需提供氣象檔案；試驗場次表須含經緯度與播種、收穫日期。</p></label>
+  <label class="opt-card"><input type="radio" name="wx" value="own"><h3>公司自有氣象資料庫</h3><p>使用貴公司購置之商用氣象資料或自設氣象站觀測值。</p></label>
+  <label class="opt-card"><input type="radio" name="wx" value="mix"><h3>整合模式</h3><p>以自有觀測為主，缺漏日期或變數以全球資料補遺。</p></label>
+ </div>
+ <div id="wxGlobal" class="sec">
+  <h2>資料來源</h2>
+  <div class="feeds">
+   <div><b>NASA POWER</b><span>每日氣溫、降水、日射量、相對濕度、風速、土壤水分；全球網格，1981 年至今。G2F 原型使用此來源。</span></div>
+   <div style="border-color:var(--corn)"><b>ERA5-Land（Copernicus）</b><span>ECMWF 逐時再分析資料，空間解析度約 9 公里，適用於地形複雜區域或需逐時溫度之分析。</span></div>
+   <div style="border-color:var(--soil)"><b>SoilGrids（ISRIC）</b><span>全球土壤性質圖（pH、有機碳、質地等），解析度 250 公尺；有實測土壤資料時以實測為準。</span></div>
+  </div>
+ </div>
+ <div id="wxOwn" class="sec" hidden>
+  <h2>介接貴公司之氣象資料</h2>
+  <div class="card">
+   <div class="form">
+    <label>介接方式<select id="wxType"><option>上傳每日氣象檔（weather_daily.csv）</option><option>REST API</option><option>SQL 資料庫</option><option>氣象站平台匯出</option></select></label>
+    <label>連線位址或檔案<input id="wxUrl" placeholder="例如 https://weather.example.com/api/daily"></label>
+    <label>測站與試驗場次配對<select id="wxMatch"><option>自動：最近測站（半徑 50 公里）</option><option>手動指定測站代號</option></select></label>
+    <label>時間解析度<select id="wxRes"><option>每日</option><option>每小時（自動彙整成每日）</option></select></label>
+   </div>
+   <p class="small mut" style="margin:12px 0 6px">必要變數（欄位名稱可於匯入時對應）：日最高溫、日最低溫、降水量、日射量；選用：相對濕度、風速、土壤水分。</p>
+   <button class="btn g sm" id="wxTest">測試連線</button> <span id="wxMsg" class="small mut"></span>
+  </div>
+ </div>
+ <div class="sec">
+  <h2>G2F 示範：2021 年 18 個試驗場次之環境資料</h2>
+  <p>16 項氣象變數依作物生育期分段彙整，加上土壤磷、鉀，共產生 784 項環境共變量（涵蓋 69 個試驗場次）。座標為試驗站概略位置。</p>
+  <div class="scroll"><table class="stack" id="siteT"><thead><tr><th>試驗場次</th><th>地點</th><th>座標</th><th>播種 → 收穫</th><th class="num">生長季平均氣溫</th><th>生長季累積降水</th><th class="num">日均日射量 MJ/m²</th><th class="num">土壤 P / K（ppm）</th><th>狀態</th></tr></thead><tbody></tbody></table></div>
+ </div>
+</section>
+
+<!-- 4 MODEL -->
+<section class="view" id="v-model">
+ <div class="head">
+  <div><h1>建立作物專屬之基因組預測模型</h1>
+  <p>系統依序執行資料品質管制、全基因體關聯分析、基因組預測與基因型×環境（G×E）模型，並以未參與訓練之新品系與新年份評估預測準確度，作為是否用於篩選之依據。</p></div>
+ </div>
+ <div class="grid2" style="grid-template-columns:minmax(0,1fr) minmax(0,1.4fr)">
+  <div class="card">
+   <fieldset><legend>作物</legend><div class="chips">
+    <label class="chip"><input type="radio" name="crop2" checked>玉米（G2F 示範）</label>
+    <label class="chip dis" title="尚未匯入資料"><input type="radio" name="crop2" disabled>水稻</label>
+    <label class="chip dis" title="尚未匯入資料"><input type="radio" name="crop2" disabled>大豆</label>
+    <label class="chip dis" title="尚未匯入資料"><input type="radio" name="crop2" disabled>番茄</label></div></fieldset>
+   <fieldset><legend>目標性狀</legend><div class="chips" id="mTraits"></div></fieldset>
+   <fieldset><legend>預測模型</legend><div class="chips">
+    <label class="chip"><input type="checkbox" checked>GBLUP</label><label class="chip"><input type="checkbox" checked>RKHS</label><label class="chip"><input type="checkbox" checked>LightGBM（G＋E＋表型體學）</label><label class="chip"><input type="checkbox">rrBLUP</label></div></fieldset>
+   <fieldset><legend>驗證策略</legend><div class="chips">
+    <label class="chip"><input type="checkbox" checked>新自交系分組交叉驗證（CV1）</label><label class="chip"><input type="checkbox" checked>向前驗證（新年份）</label></div></fieldset>
+   <button class="btn" id="run">執行建模</button>
+  </div>
+  <div class="card">
+   <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline"><h3 style="font-size:18px">建模流程</h3><span class="small mut" id="runSt">最近一次執行：G2F 玉米，2,420 個基因型、96 個試驗場次</span></div>
+   <ul id="pipe" style="margin-top:12px"></ul>
+  </div>
+ </div>
+ <div class="grid2 sec">
+  <div class="card">
+   <h3 style="font-size:18px">新自交系之預測準確度（CV1）</h3>
+   <p class="small mut" style="margin:4px 0 12px">預測值與觀測值之 Pearson 相關係數（測交種內計算，已排除測交種效應）；列出各性狀最佳模型</p>
+   <div class="acc" id="accT"></div>
+  </div>
+  <div class="card">
+   <h3 style="font-size:18px">向前驗證：預測 2021 年新環境</h3>
+   <p class="small mut" style="margin:4px 0 12px">以 2018–2020 年資料訓練、預測 2021 年；環境內籽粒產量之 Pearson r</p>
+   <div class="acc" id="accF"></div>
+   <p class="note">判讀：籽粒產量 r≈0.40，適用於初選淘汰劣勢組合以縮減田間試驗規模；入選組合仍須經多環境田間試驗驗證。</p>
+  </div>
+ </div>
+</section>
+
+<!-- 5 SCREEN -->
+<section class="view" id="v-screen">
+ <div class="head">
+  <div><h1 id="scrTitle">全基因型 × 環境篩選：先預測全部組合，再依育種目標選拔</h1>
+  <p>G2F 示範：2,306 個具完整性狀預測之玉米雜交種 × 2021 年 18 個試驗環境，共 41,508 筆預測值。數值為預測籽粒產量相對於該環境平均之偏差（t/ha）。</p></div>
+ </div>
+ <div id="load">正在載入篩選結果…</div>
+ <div id="scr" hidden>
+  <aside id="tgt" class="card">
+   <h2>選拔條件（育種目標）</h2>
+   <p class="small mut" style="margin:0">先對全部組合進行預測，再依下列條件篩選與排序。</p>
+   <div class="presets" id="presets"></div>
+   <div class="ctl"><label for="rankBy">排序準則</label><select id="rankBy"><option value="mean">目標環境平均預測值</option><option value="worst">最小值準則（最差環境表現）</option><option value="stab">平均值 − 標準差（兼顧穩定性）</option></select></div>
+   <div class="ctl"><label for="dta">散粉期上限（DTA）<output id="dtaO"></output></label><input type="range" id="dta" min="56" max="72" step="0.5"><span class="hint">播種至 50% 植株散粉之天數；最右為不設限</span></div>
+   <div class="ctl"><label for="moi">收穫期籽粒含水率上限（MOI）<output id="moiO"></output></label><input type="range" id="moi" min="14" max="22" step="0.1"><span class="hint">含水率較低可降低乾燥成本；最右為不設限</span></div>
+   <div class="ctl"><label for="minAdv">各目標環境最低產量偏差<output id="minO"></output></label><input type="range" id="minAdv" min="-3" max="1.5" step="0.1"><span class="hint">最左為不設限</span></div>
+   <div class="ctl"><label style="font-weight:700">目標環境（依州）</label><div class="sites" id="sites"></div><span class="hint">點選切換；選拔結果僅依所選環境計算</span></div>
+   <div class="ctl"><label class="chip" style="justify-content:flex-start"><input type="checkbox" id="fOK">排除散粉期超出區域適應範圍之親本</label></div>
+  </aside>
+  <div>
+   <div class="kpis" id="kpis"></div>
+   <div class="sec" style="margin-top:0"><h2>各目標環境之推薦基因型</h2><p>各環境中符合選拔條件之前三名；括號內為預測籽粒產量。</p><div class="wh" id="where"></div></div>
+   <div class="sec"><h2>前 25 名雜交種之環境別預測值（G×E 熱圖）</h2>
+    <div class="legend" style="margin-bottom:8px">欄為試驗場次代號（前兩碼為州別縮寫）。相對環境平均之偏差 <span></span> −3 至 +3 t/ha；黃框為該環境符合條件之首位；點選雜交種名稱可檢視詳細資料</div>
+    <div class="scroll"><table id="hm"></table></div></div>
+   <div class="sec"><h2>雜交種詳細資料</h2><div class="card" id="det"></div></div>
+   <div class="sec"><div style="display:flex;flex-wrap:wrap;gap:10px;align-items:baseline;justify-content:space-between"><h2>完整排序</h2><span><button class="btn g sm" id="copy">複製前 100 名（CSV）</button><span id="copyok" aria-live="polite"></span></span></div>
+    <div class="scroll"><table id="rk" class="stack"><thead><tr><th>#</th><th>雜交種</th><th class="num">平均偏差 t/ha</th><th class="num">最差環境</th><th class="num">DTA 天</th><th class="num">MOI %</th><th class="num">觀測場次</th></tr></thead><tbody></tbody></table></div>
+    <p class="note">預測準確度：向前驗證籽粒產量 r≈0.40。排序用於縮減田間試驗名單，不能取代多環境田間驗證。</p></div>
+  </div>
+ </div>
+</section>
+</main>
+<footer><div class="wrap">示範資料：Genomes to Fields（G2F）玉米公開資料 2018–2021、CyVerse 自交系基因型（43.7 萬 SNP）、NASA POWER 氣象。本頁為互動原型：建模流程與資料庫介接為模擬，匯入驗證於瀏覽器內實際執行。</div></footer>
+
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=(v,d=0)=>v==null||isNaN(v)?'—':Number(v).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+const sg=(v,d=2)=>v==null?'—':(v>0?'+':v<0?'−':'')+fmt(Math.abs(v),d);
+let store={};try{store=JSON.parse(localStorage.getItem('dbp')||'{}')}catch(e){}
+const save=()=>{try{localStorage.setItem('dbp',JSON.stringify(store))}catch(e){}};
+
+/* ---------- templates ---------- */
+// col: [name, required, type, desc, synonyms]
+const T=[
+ {id:'germplasm',file:'germplasm.csv',name:'品系名錄（Germplasm）',need:1,use:['模型訓練','基因型篩選'],what:'每一自交系或雜交種一列；雜交種須註明母本與父本（測交種），系統據以由親本基因型推算雜交種基因型。',
+  cols:[['germplasm_id',1,'id','品系或組合代號，全平台唯一',['germplasm','品系','品系代號','genotype','hybrid','entry','name','品種']],['type',1,'enum:inbred,hybrid','inbred 自交系／hybrid 雜交種',['類型','種類']],['parent1',0,'text','母本（雜交種必填）',['female','母本','p1']],['parent2',0,'text','父本或測交種（雜交種必填）',['male','tester','父本','p2']],['heterotic_group',0,'text','雜種優勢群',['group','優勢群']],['pedigree',0,'text','系譜',['系譜']]],
+  rows:[['W10004_0014/PHP02','hybrid','W10004_0014','PHP02','',''],['W10004_0014','inbred','','','SS','']]},
+ {id:'genotype',file:'genotypes.vcf 或 genotype_matrix.csv',name:'基因型（Genotype）',need:1,use:['GWAS','基因組預測'],what:'自交系之單核苷酸多型性（SNP）標記資料。建議使用 VCF 格式；亦可提供 0/1/2 編碼矩陣（列為品系、欄為標記）。',
+  cols:[['germplasm_id',1,'id','品系代號，要對得上品系名錄',['sample','品系','taxa','id']],['標記欄…',1,'012','每個標記一欄，值 0、1、2（缺值留空）',[]]],
+  rows:[['W10004_0014','0','2','2'],['PHP02','2','0','1']],hdr:['germplasm_id','S1_1000123','S1_1004567','S8_135826139']},
+ {id:'marker_map',file:'marker_map.csv',name:'標記物理圖譜',need:1,use:['GWAS'],what:'採矩陣格式時必要：各標記之染色體編號與物理位置（bp）。VCF 已內含此資訊。',
+  cols:[['marker_id',1,'id','標記代號，對應矩陣欄名',['snp','marker','標記']],['chrom',1,'int','染色體',['chr','chromosome','染色體']],['pos',1,'int','物理位置（bp）',['position','bp','位置']],['ref_genome',0,'text','參考基因組版本',['genome','assembly']]],
+  rows:[['S8_135826139','8','135826139','B73 v5']]},
+ {id:'trials',file:'trials.csv',name:'試驗場次（Environment）',need:1,use:['環境共變量','目標環境'],what:'每一地點×年份組合為一列。經緯度與播種、收穫日期用於界定環境資料擷取之空間與時間範圍。',
+  cols:[['study_id',1,'id','試驗代號（地點＋年份）',['study','env','environment','trial','試驗','試驗代號']],['year',1,'int:1980-2100','年份',['年份','season']],['location',1,'text','地點名稱',['site','地點','field']],['lat',1,'num:-90-90','緯度',['latitude','緯度']],['lon',1,'num:-180-180','經度',['longitude','lng','long','經度']],['planting_date',1,'date','播種日',['date_planted','sowing','播種日','播種日期']],['harvest_date',1,'date','收穫日',['date_harvested','harvest','收穫日','收穫日期']],['management',0,'text','灌溉、施肥等管理',['管理','irrigation']]],
+  rows:[['TXH1_2021','2021','"College Station, TX"','30.55','-96.43','2021-03-20','2021-08-05','irrigated']]},
+ {id:'plots',file:'plot_observations.csv',name:'小區觀測（Phenotype）',need:1,use:['模型訓練','準確度驗證'],what:'每一試驗小區一列，各性狀一欄，欄名須對應性狀定義表；提供排、列座標時可進行田間空間變異校正。',
+  cols:[['study_id',1,'id','試驗代號',['study','env','environment','trial','試驗']],['plot_id',1,'id','小區代號，不可重複',['plot','小區']],['germplasm_id',1,'id','品系或組合代號',['germplasm','hybrid','genotype','entry','品系','品種']],['rep',1,'int','重複',['replicate','重複']],['block',0,'int','區集',['區集']],['row',0,'int','排',['range','排']],['col',0,'int','列',['pass','column','列']],['性狀欄…',1,'num','至少一個性狀，例如 YLD_t_ha、DTA_days',[]]],
+  rows:[['TXH1_2021','TXH1_2021_0153','W10004_0014/PHP02','2','7','12','5','11.2','62','241','17.2']],hdr:['study_id','plot_id','germplasm_id','rep','block','row','col','YLD_t_ha','DTA_days','PH_cm','MOI_pct']},
+ {id:'traits',file:'traits.csv',name:'性狀定義（Trait ontology）',need:1,use:['模型訓練'],what:'定義小區觀測表中各性狀之名稱、單位與量測方法，確保跨年度資料一致。',
+  cols:[['trait_id',1,'id','對應小區觀測表的欄名',['trait','性狀','性狀代號']],['name',1,'text','中文名稱',['名稱']],['unit',1,'text','單位',['單位']],['method',0,'text','量測方法',['方法']]],
+  rows:[['YLD_t_ha','籽粒產量','t/ha','15.5%含水量校正'],['DTA_days','散粉天數','天','播種到50%植株散粉']]},
+ {id:'phenomics',file:'phenomics.csv',name:'表型體學（Phenomics）',need:0,use:['G×E 模型'],gain:'環境內 r：0.25 → 0.38',what:'生長季中以無人機或感測器取得之高通量表型資料（如冠層高度、植被指數），採長格式，一列一筆量測值。',
+  cols:[['study_id',1,'id','試驗代號',['study','試驗']],['plot_id',1,'id','小區代號',['plot','小區']],['date',1,'date','量測日期',['日期']],['days_after_planting',0,'int','播種後天數',['dap']],['platform',0,'text','平台，例如 UAV-RGB',['sensor','平台']],['variable',1,'text','變數名稱',['trait','變數']],['value',1,'num','數值',['值']]],
+  rows:[['TXH1_2021','TXH1_2021_0153','2021-05-02','43','UAV-RGB','canopy_height_cm','118']]},
+ {id:'weather',file:'weather_daily.csv',name:'每日氣象',need:0,auto:1,use:['環境共變量'],what:'非必要：系統依試驗座標自動擷取全球氣象資料。若有自設氣象站或商用氣象資料，可提供以取代或補充。',
+  cols:[['study_id',1,'id','試驗代號',['study','試驗']],['date',1,'date','日期',['日期']],['tmax_c',1,'num:-40-55','最高溫 °C',['tmax','最高溫']],['tmin_c',1,'num:-50-45','最低溫 °C',['tmin','最低溫']],['precip_mm',1,'num:0-500','降雨 mm',['rain','prcp','降雨']],['solar_mj',0,'num:0-40','日射 MJ/m²',['srad','日射']],['rh_pct',0,'num:0-100','相對濕度 %',['rh','濕度']],['wind_ms',0,'num:0-60','風速 m/s',['wind','風速']]],
+  rows:[['TXH1_2021','2021-04-15','31.2','19.8','4.6','21.3','68','3.1']]},
+ {id:'soil',file:'soil.csv',name:'土壤性質',need:0,auto:1,use:['環境共變量'],what:'非必要：未提供時以全球土壤圖估算；實測值精確度較高。',
+  cols:[['study_id',1,'id','試驗代號',['study','試驗']],['soil_pH',0,'num:3-10','pH',['ph']],['OM_pct',0,'num:0-100','有機質 %',['om','有機質']],['P_ppm',0,'num:0-2000','有效磷',['p','磷']],['K_ppm',0,'num:0-5000','交換性鉀',['k','鉀']],['texture',0,'text','質地',['質地']]],
+  rows:[['TXH1_2021','6.8','2.1','35','180','silt loam']]},
+ {id:'targets',file:'target_sites.csv',name:'候選目標環境',need:0,use:['基因型篩選'],what:'尚未進行試驗之候選地點。系統擷取當地環境資料後，一併預測各基因型於該地點之表現。',
+  cols:[['site_id',1,'id','地點代號',['site','地點']],['lat',1,'num:-90-90','緯度',['latitude','緯度']],['lon',1,'num:-180-180','經度',['longitude','lng','經度']],['planting_date',1,'date','預定播種日',['播種日']],['note',0,'text','備註',['備註']]],
+  rows:[['TW_Chiayi_A','23.48','120.45','2027-02-15','春作候選']]}
+];
+const LOADED={germplasm:'2,420 個品系',genotype:'437,214 個標記',marker_map:'VCF 內含',trials:'96 個場次',plots:'63,189 個小區',traits:'10 個性狀',phenomics:'以生長季中株高、散粉期替代',weather:'自動：NASA POWER',soil:'G2F 實測磷、鉀',targets:'—'};
+const csvOf=t=>{const h=t.hdr||t.cols.map(c=>c[0]);return [h.join(','),...t.rows.map(r=>r.join(','))].join('\n')};
+
+
+/* ---------- beginner help per view ---------- */
+const HELP={
+data:{what:'建立預測模型之前，要先把資料整理成固定格式。本頁列出系統需要哪些資料表（稱為「資料集」）、每張表有哪些欄位，以及哪些是一定要有的。',
+ steps:['先看左欄「必要資料集」，確認手上有這 6 類資料；缺任何一類都無法建模。','點開每一項，查看欄位名稱與定義；按「複製範本」後貼到 Excel，依相同欄名填寫。','同一個品系、同一個試驗，在每張表都要使用完全相同的代號，系統才能把資料串起來。','右欄「選用資料集」有就提供，可提高準確度；氣象與土壤資料可以不提供，系統會自動取得。'],
+ read:['上方長條圖：每多加入一類資料，預測準確度（r）提高多少。r 介於 −1 到 1，越接近 1 表示預測值與實際值越一致。','綠色「必要」標籤表示缺少就無法建模；褐色「選用」標籤表示可以不提供。','每一項下方的綠字是本示範專案（G2F 玉米）已匯入的數量，供您對照資料規模。'],
+ terms:[['基因型（genotype）','個體的 DNA 組成。本平台以數十萬個 SNP 標記的型別來表示。'],['SNP（單核苷酸多型性）','DNA 序列上單一鹼基的差異，是最常用的分子標記；以 0、1、2 表示個體帶有幾個替代型等位基因。'],['VCF','存放 SNP 資料的國際標準檔案格式，基因定序服務公司通常直接提供。'],['表型（phenotype）','在田間實際量測到的性狀，例如籽粒產量、株高、散粉期。'],['自交系、雜交種、測交種','自交系：多代自交、遺傳上近乎純合的親本。雜交種：兩個自交系雜交產生的後代，即商業品種。測交種（tester）：用來評估自交系配合力的固定親本。'],['試驗場次（environment）','一個地點在一個年份所做的試驗；模型將每個試驗場次視為一個「環境」。'],['小區（plot）','田間試驗中最小的種植與量測單位，一個小區種一個品種。'],['表型體學（phenomics）','利用無人機、感測器等高通量工具，在生長季中連續量測植株表型。'],['關聯鍵（key）','用來連結不同資料表的共同欄位，例如 germplasm_id（品系代號）、study_id（試驗場次代號）。']]},
+import:{what:'把整理好的檔案放進系統。系統會自動判斷每個檔案屬於哪一種資料表，把欄位對應到標準欄位，並逐列檢查錯誤，避免錯誤資料進入模型。',
+ steps:['把所有檔案一起拖進虛線框，或按「選擇檔案」。','每個檔案會出現一張卡片：卡片上方的下拉選單是系統判斷的資料表類型，判斷錯誤時可以手動更改。','「欄位對應」區：每個標準欄位對應到您檔案中的哪一欄。紅框表示找不到必要欄位，請從選單中指定。','依紅色「錯誤」訊息修正原始檔後重新匯入；黃色「警告」不會阻止匯入，但建議處理。','右側「建模必要條件檢核」6 項全部打勾，即可進入下一步。若想先體驗，可按「載入範例資料」。'],
+ read:['錯誤：會使模型無法使用或結果錯誤，例如必要欄位空白、數值欄出現文字、代號在其他表找不到。','警告：資料可匯入，但會減少可用資訊，例如部分親本沒有基因型資料。','預覽表：顯示檔案前 4 列，用來確認系統讀取的內容正確。'],
+ terms:[['資料集（dataset）','一張具有固定欄位定義的資料表，例如品系名錄、小區觀測。'],['欄位對應（column mapping）','將貴公司檔案中的欄名，對應到系統規定的標準欄名。例如「品系代號」對應 germplasm_id。'],['參照完整性（referential integrity）','一張表引用的代號必須存在於被引用的表。例如小區觀測表中的品系代號，必須出現在品系名錄中。'],['主鍵（primary key）','在一張表中不可重複、用來唯一識別每一列的欄位，例如 plot_id。'],['缺值（missing value）','應有資料卻為空白的欄位。'],['資料型別（data type）','欄位應屬數值、日期或文字。例如產量欄出現「n/a」即為型別錯誤。'],['ISO 8601','國際標準日期格式「年-月-日」，例如 2021-04-15，可避免月日顛倒。']]},
+weather:{what:'作物表現受環境影響很大，模型必須知道每個試驗場次的氣候與土壤條件。本頁決定這些資料從哪裡取得。預設不需提供任何檔案：系統依試驗地點的經緯度與播種、收穫日期，自動從全球公開資料庫下載。',
+ steps:['一般情況保留預設的「全球公開資料庫」即可。','若公司有購買氣象資料或自設氣象站，選擇「公司自有氣象資料庫」並填寫介接方式；選擇「整合模式」則以自有資料為主，缺漏處由全球資料補齊。','檢查下方表格中每個試驗場次的座標與日期是否正確，這決定系統擷取哪個地點、哪段期間的資料。'],
+ read:['表格每一列為一個試驗場次；藍色長條長度代表生長季累積降水量。','「已擷取」表示該場次的氣象與土壤資料已完成下載與彙整。','同一試驗站的不同試驗（例如 NYH2、NYH3）會共用相同氣象資料，屬正常現象。'],
+ terms:[['環境共變量（environmental covariate）','描述一個試驗環境的數值變數，例如散粉期間平均氣溫、生長季累積降水；模型以此理解環境之間的差異。'],['再分析資料（reanalysis）','結合各地觀測與氣象模式重建的歷史氣象資料，全球連續、沒有缺漏，ERA5 即屬此類。'],['空間解析度','資料的最小空間單位。例如 9 公里表示每 9 × 9 公里網格只有一個數值。'],['生育期（phenological stage）','作物的發育階段，如出苗、抽雄、散粉、成熟。相同的高溫發生在不同生育期，影響不同，因此依生育期分段彙整氣象資料。'],['日射量','單位面積接收的太陽輻射能量（MJ/m²），與光合作用及產量形成直接相關。']]},
+model:{what:'利用匯入的資料，訓練一個「由 DNA 與環境資料推估田間表現」的統計模型，再用模型沒看過的資料測試它的準確度。這一步完成後，才能進行全面篩選。',
+ steps:['選擇作物與要預測的性狀（籽粒產量為必選）。','預測模型可全部保留，系統會比較各模型並採用準確度最高者。','驗證策略建議兩種都勾選，然後按「執行建模」。','右側流程逐步完成後，查看下方準確度長條圖，判斷模型是否可用於篩選。'],
+ read:['建模流程：每一列是一個分析步驟，右側灰字是該步驟的結果摘要。','準確度長條：數值為 Pearson 相關係數 r。r = 1 表示預測完全吻合；r = 0 表示預測無效。育種實務上，產量 r 約 0.3–0.5 已可用於初選淘汰。','褐色長條為基準模型（不使用 DNA 資訊），用來對照加入 DNA 與環境資料後的改進幅度。'],
+ terms:[['品質管制（QC）','剔除缺漏過多、頻率過低的標記，以及不合理的觀測值，確保輸入資料可靠。'],['廣義遺傳力（H²）','表型差異中可歸因於遺傳差異的比例（0–1）。數值過低的試驗場次代表田間誤差大，會被排除。'],['GWAS（全基因體關聯分析）','逐一檢定每個標記與性狀的統計關聯，找出影響性狀的基因組區域。'],['基因組預測（genomic prediction）','同時利用全部標記估算個體的遺傳價值，可在尚未種植前預測其表現。'],['GBLUP／RKHS','常用的基因組預測統計方法。GBLUP 以基因組親緣關係矩陣為基礎；RKHS 可額外捕捉非線性的基因效應。'],['LightGBM','梯度提升決策樹，一種機器學習方法，可同時納入基因型、環境與表型體學變數。'],['交叉驗證（CV1）','將部分自交系保留不參與訓練，再預測它們的表現，以模擬「預測新育成品系」。'],['向前驗證','用過去年份的資料訓練、預測未來年份，最接近實際使用情境。'],['Pearson 相關係數（r）','衡量預測值與實際觀測值一致程度的統計量，範圍 −1 到 1。']]},
+screen:{what:'模型先對每一個雜交種在每一個試驗環境都算出預測值（全面篩選），再依您設定的育種目標過濾與排序，回答「在哪個環境、種哪個品種，最可能得到想要的表現」。',
+ steps:['在左側先選一個預設情境，例如「產量導向」或「早熟・低含水率」。','依需要調整散粉期上限、含水率上限與最低產量偏差；只關心特定地區時，在「目標環境」取消不需要的州。','「各目標環境之推薦基因型」列出每個環境的前三名，這就是「在哪裡種什麼」的答案。','熱圖可同時比較前 25 名在所有環境的表現；點選雜交種名稱可查看詳細資料。','按「複製前 100 名」可貼到 Excel，用於規劃下一季的田間驗證試驗。'],
+ read:['產量數值都是「相對於該環境平均」的偏差：+2.0 表示預測產量比該環境所有雜交種平均高 2.0 t/ha；括號內才是預測的實際產量。','熱圖顏色：綠色越深表示越高於環境平均，褐色表示低於平均。','同一個雜交種在不同環境排名不同，這就是基因型×環境交互作用；因此推薦必須依環境分別給出。','預測準確度約 r = 0.40：適合用來縮小田間試驗名單，入選者仍須田間驗證。'],
+ terms:[['基因型×環境交互作用（G×E）','不同品種對環境變化的反應不同，使品種排名隨環境改變。'],['產量偏差（deviation from environment mean）','預測產量減去該環境所有雜交種的平均產量。可消除環境整體好壞的影響，便於跨環境比較。'],['散粉期（DTA）','播種至 50% 植株開始散粉所需天數，代表熟期早晚。'],['籽粒含水率（MOI）','收穫時籽粒的含水百分比；越低，收穫後的乾燥成本越低。'],['最小值準則（maximin）','以表現最差的環境作為排序依據，偏好在所有環境都不差的穩定品種。'],['跨環境穩定性','品種在不同環境間表現的波動程度；此處以各環境預測值的標準差衡量。'],['選拔（selection）','依育種目標從候選群體中挑出較優個體，進入下一階段試驗或商業化。'],['熱圖（heatmap）','以顏色深淺表示數值大小的表格，便於一次比較大量數值。']]}};
+const helpHTML=h=>`<details class="help" open><summary>本頁說明：第一次使用請先閱讀</summary><div class="hb2"><div><h4>這一頁在做什麼</h4><p>${esc(h.what)}</p><h4>操作步驟</h4><ol>${h.steps.map(x=>`<li>${esc(x)}</li>`).join('')}</ol><h4>如何判讀畫面</h4><ul>${h.read.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div><div><h4>名詞解釋</h4><dl>${h.terms.map(t=>`<dt>${esc(t[0])}</dt><dd>${esc(t[1])}</dd>`).join('')}</dl></div></div></details>`;
+for(const v of Object.keys(HELP))$('#v-'+v+' .head').insertAdjacentHTML('afterend',helpHTML(HELP[v]));
+
+/* ---------- view 1 ---------- */
+const GAIN=[['基準模型：測交種 × 環境',.124,'s'],['＋ 基因組關係（G）',.204,''],['＋ G×E 交互作用',.249,''],['＋ 生長季中表型體學',.379,'y'],['LightGBM：G＋E＋表型體學',.424,'y']];
+$('#gain').innerHTML=GAIN.map(g=>`<div class="hrow"><span>${g[0]}</span><div><div class="hbar ${g[2]}" style="width:${g[1]/.45*100}%"></div></div><b class="num">${g[1].toFixed(2)}</b></div>`).join('');
+const itemHTML=t=>`<div class="item" id="it-${t.id}"><button aria-expanded="false"><h3>${esc(t.name)} <code class="mut" style="font-size:13px;font-weight:400">${esc(t.file)}</code></h3><span class="st">${t.auto?'<span class="tag auto">系統自動擷取</span>':''}</span><span class="what">${esc(t.what)}</span><span class="use">${t.use.map(u=>`<i>${esc(u)}</i>`).join('')}${t.gain?`<i style="background:#f2c23030;color:var(--cornink)">${esc(t.gain)}</i>`:''}<i style="background:none;color:var(--leafink)">示範專案：${esc(LOADED[t.id])}</i></span></button>
+ <div class="body"><div class="scroll"><table class="stack"><thead><tr><th>欄位</th><th>必要性</th><th>定義</th></tr></thead><tbody>${t.cols.map(c=>`<tr><td><code>${esc(c[0])}</code></td><td>${c[1]?'<span class="tag need">必要</span>':'<span class="tag opt">選用</span>'}</td><td>${esc(c[3])}</td></tr>`).join('')}</tbody></table></div>
+ <div style="display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap"><button class="btn g sm cp" data-t="${t.id}">複製範本（含範例列）</button><span class="small mut" aria-live="polite"></span></div></div></div>`;
+$('#reqList').innerHTML=T.filter(t=>t.need).map(itemHTML).join('');
+$('#optList').innerHTML=T.filter(t=>!t.need).map(itemHTML).join('');
+$$('.item>button').forEach(b=>b.addEventListener('click',()=>{const it=b.parentElement;it.classList.toggle('open');b.setAttribute('aria-expanded',it.classList.contains('open'))}));
+$$('.cp').forEach(b=>b.addEventListener('click',async()=>{const t=T.find(x=>x.id===b.dataset.t);const m=b.nextElementSibling;try{await navigator.clipboard.writeText(csvOf(t));m.textContent='已複製，貼到 Excel 或文字檔另存 '+t.file.split(' ')[0]}catch(e){m.textContent='瀏覽器不允許複製，請手動選取上表欄位'}}));
+
+/* ---------- view 2: import ---------- */
+const FILES=[];
+const parseCSV=(txt,delim)=>{const rows=[];let row=[],f='',q=false;for(let i=0;i<txt.length;i++){const c=txt[i];if(q){if(c==='"'){if(txt[i+1]==='"'){f+='"';i++}else q=false}else f+=c}else if(c==='"')q=true;else if(c===delim){row.push(f);f=''}else if(c==='\n'||c==='\r'){if(c==='\r'&&txt[i+1]==='\n')i++;row.push(f);f='';if(row.length>1||row[0]!=='')rows.push(row);row=[]}else f+=c}if(f!==''||row.length){row.push(f);rows.push(row)}return rows};
+const norm=s=>String(s).trim().toLowerCase().replace(/[\s\-.]/g,'_');
+const guessCol=(c,hdr)=>{const cand=[c[0],...c[4]].map(norm);let i=hdr.findIndex(h=>cand.includes(norm(h)));if(i<0)i=hdr.findIndex(h=>cand.some(k=>k.length>2&&norm(h).startsWith(k)));return i};
+const detect=(hdr,name)=>{let best=null,bs=0;for(const t of T){if(t.id==='genotype')continue;const s=t.cols.filter(c=>c[4].length&&guessCol(c,hdr)>=0).length/t.cols.filter(c=>c[4].length).length;if(s>bs){bs=s;best=t}}
+ const n=name.toLowerCase();const byName=T.find(t=>n.includes(t.id)||n.includes(t.file.split('.')[0]));
+ const numish=hdr.length>20;if(numish)return T.find(t=>t.id==='genotype');
+ if(byName&&byName.id!=='genotype')return byName;return bs>=.4?best:null};
+const isDate=v=>/^\d{4}-\d{1,2}-\d{1,2}$/.test(v)||/^\d{1,2}\/\d{1,2}\/\d{2,4}$/.test(v);
+function validate(F){
+ const t=T.find(x=>x.id===F.type),iss=[];F.iss=iss;if(!t){iss.push(['e','無法判定資料集類型，請於上方指定']);return}
+ if(F.vcf){if(!F.samples.length)iss.push(['e','找不到 #CHROM 標題列，可能不是有效的 VCF']);else iss.push(['ok',`${fmt(F.samples.length)} 個樣本、已讀到 ${fmt(F.nvar)} 個標記${F.partial?'（大型檔案僅檢核前段）':''}`]);return}
+ const H=F.hdr,R=F.rows;
+ if(t.id==='genotype'){const mk=H.length-1;let bad=0;for(const r of R)for(let j=1;j<r.length;j++){const v=r[j].trim();if(v!==''&&!['0','1','2','NA'].includes(v))bad++}
+  iss.push([bad?'e':'ok',bad?`${fmt(bad)} 個值非 0／1／2 或缺值`:`${fmt(R.length)} 個品系 × ${fmt(mk)} 個標記，格式正確`]);F.ids=new Set(R.map(r=>r[0]));return}
+ const req=t.cols.filter(c=>c[1]&&c[4].length);
+ for(const c of req)if(F.map[c[0]]==null||F.map[c[0]]<0)iss.push(['e',`缺少必要欄位「${c[0]}」（${c[3]}）`]);
+ for(const c of t.cols){const j=F.map[c[0]];if(j==null||j<0||!c[4].length)continue;const [ty,rg]=c[2].split(':');let miss=0,bad=[],dup=new Set,seen=new Set;
+  R.forEach((r,k)=>{const v=(r[j]??'').trim();if(v===''){if(c[1])miss++;return}
+   if(ty==='num'||ty==='int'){const x=Number(v);if(isNaN(x))bad.push(`第 ${k+2} 列「${v}」非數值`);else if(rg){const m=rg.match(/^(-?[\d.]+)-(-?[\d.]+)$/);if(m&&(x<+m[1]||x>+m[2]))bad.push(`第 ${k+2} 列 ${v} 超出合理值域 ${m[1]}～${m[2]}`)}}
+   if(ty==='date'&&!isDate(v))bad.push(`第 ${k+2} 列「${v}」日期格式不符（建議 ISO 8601：2021-04-15）`);
+   if(ty==='enum'&&!rg.split(',').includes(v))bad.push(`第 ${k+2} 列「${v}」應為 ${rg.replace(',','／')}`);
+   if(ty==='id'&&['germplasm_id','plot_id','site_id','trait_id'].includes(c[0])&&t.cols[0][0]===c[0]){if(seen.has(v))dup.add(v);seen.add(v)}});
+  if(miss)iss.push(['e',`「${c[0]}」有 ${miss} 列缺值`]);
+  bad.slice(0,3).forEach(b=>iss.push(['e',`「${c[0]}」${b}`]));if(bad.length>3)iss.push(['e',`「${c[0]}」還有 ${bad.length-3} 個同類問題`]);
+  if(dup.size)iss.push(['e',`「${c[0]}」主鍵重複：${[...dup].slice(0,3).join('、')}`])}
+ if(t.id==='germplasm'){const jt=F.map.type,j1=F.map.parent1,j2=F.map.parent2;let m=0;R.forEach(r=>{if(r[jt]==='hybrid'&&(!(r[j1]||'').trim()||!(r[j2]||'').trim()))m++});if(m)iss.push(['e',`${m} 個雜交種缺少親本資訊`]);F.ids=new Set(R.map(r=>r[F.map.germplasm_id]))}
+ if(t.id==='trials')F.ids=new Set(R.map(r=>r[F.map.study_id]));
+ if(t.id==='traits')F.ids=new Set(R.map(r=>r[F.map.trait_id]));
+ if(t.id==='plots'){const used=new Set(Object.values(F.map));F.traitCols=H.filter((h,i)=>!used.has(i)&&R.some(r=>r[i]!==''&&!isNaN(Number(r[i]))));if(!F.traitCols.length)iss.push(['e','未偵測到性狀欄位（數值型）']);else iss.push(['ok',`偵測到性狀欄位：${F.traitCols.join('、')}`]);
+  F.traitCols.forEach(h=>{const i=H.indexOf(h);const b=R.map((r,k)=>[r[i],k]).filter(([v])=>v!==''&&isNaN(Number(v)));if(b.length)iss.push(['e',`「${h}」第 ${b[0][1]+2} 列「${b[0][0]}」非數值${b.length>1?`（共 ${b.length} 處）`:''}`])})}
+ if(!iss.some(x=>x[0]==='e'))iss.unshift(['ok',`${fmt(R.length)} 列、${H.length} 欄，必要欄位齊全`]);
+}
+function cross(){
+ const by=id=>FILES.filter(f=>f.type===id);const G=new Set,S=new Set,TR=new Set;by('germplasm').forEach(f=>f.ids?.forEach(x=>G.add(x)));by('trials').forEach(f=>f.ids?.forEach(x=>S.add(x)));by('traits').forEach(f=>f.ids?.forEach(x=>TR.add(x)));
+ for(const f of FILES){f.x=[];if(f.type==='plots'&&f.rows){const jg=f.map.germplasm_id,js=f.map.study_id;
+   if(G.size&&jg>=0){const m=[...new Set(f.rows.map(r=>r[jg]).filter(v=>v&&!G.has(v)))];if(m.length)f.x.push(['e',`${m.length} 個 germplasm_id 未見於品系名錄（參照完整性錯誤）：${m.slice(0,3).join('、')}`])}
+   if(S.size&&js>=0){const m=[...new Set(f.rows.map(r=>r[js]).filter(v=>v&&!S.has(v)))];if(m.length)f.x.push(['e',`${m.length} 個 study_id 未見於試驗場次表（參照完整性錯誤）：${m.slice(0,3).join('、')}`])}
+   if(TR.size&&f.traitCols){const m=f.traitCols.filter(h=>!TR.has(h));if(m.length)f.x.push(['w',`性狀欄位未於性狀定義表登錄：${m.join('、')}`])}}
+  if((f.type==='genotype')&&G.size){const ids=f.vcf?new Set(f.samples):f.ids;if(ids){const inb=[...ids].filter(x=>!G.has(x));if(inb.length)f.x.push(['w',`${inb.length} 個基因型樣本未見於品系名錄：${inb.slice(0,3).join('、')}`])}}
+  if(f.type==='germplasm'&&f.rows){const gen=FILES.filter(g=>g.type==='genotype');if(gen.length){const ids=new Set;gen.forEach(g=>(g.vcf?g.samples:[...(g.ids||[])]).forEach(x=>ids.add(x)));const j1=f.map.parent1,j2=f.map.parent2,jt=f.map.type;const m=new Set;f.rows.forEach(r=>{if(r[jt]==='hybrid')[r[j1],r[j2]].forEach(p=>{if(p&&!ids.has(p))m.add(p)})});if(m.size)f.x.push(['w',`${m.size} 個親本缺少基因型資料，相關雜交種無法以基因組資訊預測：${[...m].slice(0,3).join('、')}`])}}}
+}
+function renderFiles(){
+ cross();
+ $('#files').innerHTML=FILES.map((f,i)=>{const all=[...(f.iss||[]),...f.x],ne=all.filter(x=>x[0]==='e').length,nw=all.filter(x=>x[0]==='w').length;const t=T.find(x=>x.id===f.type);
+  return `<article class="f"><header><h3>${esc(f.name)}</h3><select data-i="${i}" class="ty" aria-label="資料類型"><option value="">選擇資料類型…</option>${T.map(x=>`<option value="${x.id}"${x.id===f.type?' selected':''}>${esc(x.name)}</option>`).join('')}</select>
+  <span class="sum">${ne?`<span class="pill err">${ne} 項錯誤</span>`:''}${nw?`<span class="pill warn">${nw} 項警告</span>`:''}${!ne&&t?'<span class="pill ok">通過驗證</span>':''}<button class="btn g sm rm" data-i="${i}" aria-label="移除 ${esc(f.name)}">移除</button></span></header>
+  <div class="in">${t&&f.rows&&t.id!=='genotype'?`<div class="map">${t.cols.filter(c=>c[4].length).map(c=>`<label class="${c[1]&&(f.map[c[0]]??-1)<0?'miss':''}"><b>${esc(c[0])} ${c[1]?'<span class="tag need">必填</span>':''}</b><select data-i="${i}" data-c="${esc(c[0])}" class="mp"><option value="-1">（沒有這欄）</option>${f.hdr.map((h,j)=>`<option value="${j}"${f.map[c[0]]===j?' selected':''}>${esc(h)}</option>`).join('')}</select></label>`).join('')}</div>`:''}
+  <ul class="iss">${all.map(x=>`<li class="${x[0]}">${x[0]==='ok'?'✓ ':x[0]==='w'?'警告：':'錯誤：'}${esc(x[1])}</li>`).join('')}</ul>
+  ${f.rows?`<div class="scroll"><table class="prev"><thead><tr>${f.hdr.slice(0,12).map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${f.rows.slice(0,4).map(r=>`<tr>${r.slice(0,12).map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:''}</div></article>`}).join('');
+ $$('.ty').forEach(s=>s.addEventListener('change',()=>{const f=FILES[s.dataset.i];f.type=s.value;automap(f);validate(f);renderFiles()}));
+ $$('.mp').forEach(s=>s.addEventListener('change',()=>{const f=FILES[s.dataset.i];f.map[s.dataset.c]=+s.value;validate(f);renderFiles()}));
+ $$('.rm').forEach(b=>b.addEventListener('click',()=>{FILES.splice(+b.dataset.i,1);renderFiles()}));
+ renderReady();
+}
+function renderReady(){
+ const ok=id=>FILES.some(f=>f.type===id&&!(f.iss||[]).concat(f.x||[]).some(x=>x[0]==='e'));const has=id=>FILES.some(f=>f.type===id);
+ const vcf=FILES.some(f=>f.type==='genotype'&&f.vcf);
+ const L=[['germplasm','品系名錄'],['genotype','基因型'],['marker_map',vcf?'標記物理圖譜（VCF 已內含）':'標記物理圖譜'],['trials','試驗場次'],['plots','小區觀測'],['traits','性狀定義']];
+ const st=L.map(([id,n])=>{const y=ok(id)||(id==='marker_map'&&vcf);return {n,y,bad:has(id)&&!y}});
+ $('#ready').innerHTML=st.map(s=>`<li><i class="${s.y?'y':''}">${s.y?'✓':s.bad?'!':''}</i><span>${esc(s.n)}${s.bad?' <span class="small" style="color:var(--bad)">驗證未通過</span>':''}</span></li>`).join('')+`<li><i class="y">✓</i><span>氣象、土壤 <span class="small mut">系統自動擷取</span></span></li>`;
+ const n=st.filter(s=>s.y).length;$('#readyNote').textContent=FILES.length?(n===6?'必要資料集均已通過驗證，可進行建模。':`必要資料集 6 項中已通過 ${n} 項。示範專案已載入完整 G2F 資料，可直接檢視後續步驟。`):'尚未匯入檔案。示範專案已載入完整 G2F 資料，可直接檢視後續步驟。';
+
+}
+function automap(f){f.map={};const t=T.find(x=>x.id===f.type);if(!t||!f.hdr)return;for(const c of t.cols)if(c[4].length)f.map[c[0]]=guessCol(c,f.hdr)}
+async function addFile(file){
+ const F={name:file.name,size:file.size};const big=file.size>40e6;const txt=await (big?file.slice(0,8e6):file).text();F.partial=big;
+ if(/\.vcf/i.test(file.name)||txt.startsWith('##fileformat=VCF')){if(/\.gz$/i.test(file.name)){F.type='genotype';F.vcf=1;F.samples=[];F.nvar=0;F.iss=[['w','壓縮格式 VCF（.gz）：正式版於伺服器端解壓後檢核；本原型無法於瀏覽器內讀取']];F.x=[];FILES.push(F);return}
+  F.vcf=1;F.type='genotype';const lines=txt.split('\n');const h=lines.find(l=>l.startsWith('#CHROM'));F.samples=h?h.trim().split('\t').slice(9):[];F.nvar=lines.filter(l=>l&&l[0]!=='#').length-(big?1:0);validate(F);FILES.push(F);return}
+ const delim=(txt.split('\n')[0].match(/\t/g)||[]).length>(txt.split('\n')[0].match(/,/g)||[]).length?'\t':',';
+ const rows=parseCSV(big?txt.slice(0,txt.lastIndexOf('\n')):txt,delim);F.hdr=rows[0]||[];F.rows=rows.slice(1);
+ const t=detect(F.hdr,file.name);F.type=t?t.id:'';automap(F);validate(F);FILES.push(F)}
+async function addAll(list){for(const f of list)await addFile(f);renderFiles()}
+const drop=$('#drop');
+['dragenter','dragover'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.remove('over')}));
+drop.addEventListener('drop',ev=>addAll([...ev.dataTransfer.files]));
+$('#fileIn').addEventListener('change',e=>{addAll([...e.target.files]);e.target.value=''});
+$('#pick').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('#fileIn').click()}});
+$('#demo').addEventListener('click',()=>{FILES.length=0;const mk=(n,s)=>new File([s],n,{type:'text/csv'});addAll([
+ mk('品系清單_2024.csv','品系代號,類型,母本,父本,優勢群\nW10004_0014,inbred,,,SS\nW10004_0225,inbred,,,SS\nPHP02,inbred,,,NSS\nPHK76,inbred,,,NSS\nW10004_0014/PHP02,hybrid,W10004_0014,PHP02,\nW10004_0225/PHP02,hybrid,W10004_0225,PHP02,\nW10004_0014/PHK76,hybrid,W10004_0014,\n'),
+ mk('試驗地點.csv','試驗代號,年份,地點,緯度,經度,播種日,收穫日\nTXH1_2021,2021,"College Station, TX",30.55,-96.43,2021-03-10,2021-08-12\nNEH1_2021,2021,"Lincoln, NE",41.17,-96.47,2021-05-07,2021-11-05\nWIH2_2021,2021,"Madison, WI",,-89.41,2021-05-24,10/27/21\n'),
+ mk('plot_observations_2021.csv','study_id,plot_id,germplasm_id,rep,block,row,col,YLD_t_ha,DTA_days,MOI_pct\nTXH1_2021,TX_001,W10004_0014/PHP02,1,1,1,1,11.2,62,17.2\nTXH1_2021,TX_002,W10004_0225/PHP02,1,1,1,2,10.4,61,17.4\nTXH1_2021,TX_003,W10004_0014/PHK76,1,1,1,3,n/a,63,17.3\nNEH1_2021,NE_001,W10004_0014/PHP02,1,1,1,1,9.8,66,19.0\nNEH1_2021,NE_002,W10004_0658/PHP02,1,1,1,2,9.1,65,18.6\nIAH4_2021,IA_001,W10004_0014/PHP02,1,1,1,1,10.9,67,18.8\n'),
+ mk('traits.csv','trait_id,name,unit,method\nYLD_t_ha,籽粒產量,t/ha,15.5%含水量校正\nDTA_days,散粉天數,天,播種到50%植株散粉\n'),
+ mk('genotype_matrix.csv','germplasm_id,'+Array.from({length:24},(_,i)=>'S'+(1+i%10)+'_'+(1000000+i*73211)).join(',')+'\n'+['W10004_0014','W10004_0225','PHP02','PHK76'].map((g,k)=>g+','+Array.from({length:24},(_,i)=>(i*7+k*3)%3).join(',')).join('\n')+'\n')])});
+
+$('#already').innerHTML=[['品系',LOADED.germplasm],['基因型',LOADED.genotype],['試驗場次',LOADED.trials],['田間觀測值','561,070 筆'],['環境特徵','784 個']].map(r=>`<tr><td>${r[0]}</td><td class="num">${r[1]}</td></tr>`).join('');
+renderReady();
+
+/* ---------- view 3: weather ---------- */
+$$('input[name=wx]').forEach(r=>r.addEventListener('change',()=>{const v=$('input[name=wx]:checked').value;$('#wxOwn').hidden=v==='global';$('#wxGlobal').hidden=v==='own';store.wx=v;save()}));
+if(store.wx){const r=$(`input[name=wx][value=${store.wx}]`);if(r){r.checked=true;r.dispatchEvent(new Event('change'))}}
+$('#wxTest').addEventListener('click',()=>{$('#wxMsg').textContent=$('#wxUrl').value.trim()?'本原型未連接實際資料庫；正式版將回報測站數、資料涵蓋期間與缺漏日數。':'請先填寫連線位址或選擇檔案。'});
+
+/* ---------- view 4: model ---------- */
+const TR=[['YLD','籽粒產量（YLD）',1],['DTA','散粉期（DTA）',1],['MOI','收穫期籽粒含水率（MOI）',1],['PH','株高（PH）',1]];
+$('#mTraits').innerHTML=TR.map(t=>`<label class="chip"><input type="checkbox" ${t[2]?'checked':''} ${t[0]==='YLD'?'disabled':''}>${t[1]}</label>`).join('');
+const PIPE=[['資料品質管制（QC）','保留 309,169 個 SNP；排除 6,109 筆離群值'],['逐場次估算廣義遺傳力，排除低可信度場次','籽粒產量保留 77 場次'],['環境共變量建構','784 項'],['全基因體關聯分析（GWAS）','散粉期主效位點：ZmRap2.7／Vgt1'],['基因組預測（GBLUP／RKHS／LightGBM）','4 個性狀'],['基因型 × 環境（G×E）模型','納入生長季中表型體學'],['預測準確度驗證','CV1 與 2021 年向前驗證'],['全基因型 × 環境預測','41,508 筆預測值']];
+const drawPipe=k=>$('#pipe').innerHTML=PIPE.map((p,i)=>`<li class="${i<k?'ok':i===k?'run':''}"><i>${i<k?'✓':i+1}</i><span>${p[0]}</span><small>${i<k?p[1]:i===k?'執行中…':''}</small></li>`).join('');
+drawPipe(PIPE.length);
+let timer=null;
+$('#run').addEventListener('click',()=>{clearInterval(timer);let k=0;drawPipe(0);$('#runSt').textContent='執行中（示範：重現 G2F 玉米實際分析結果）';$('#run').disabled=true;
+ const fast=matchMedia('(prefers-reduced-motion:reduce)').matches;timer=setInterval(()=>{k++;drawPipe(k);if(k>=PIPE.length){clearInterval(timer);$('#run').disabled=false;$('#runSt').textContent='完成：結果已更新至「全面篩選」'}},fast?60:650)});
+const bar=(n,v,mx,c,sub)=>`<div class="hrow"><span>${n}${sub?` <span class="small mut">${sub}</span>`:''}</span><div><div class="hbar ${c}" style="width:${Math.max(0,v)/mx*100}%"></div></div><b class="num">${v.toFixed(2)}</b></div>`;
+$('#accT').innerHTML=[['株高','RKHS',.706,''],['散粉期','RKHS',.629,''],['籽粒含水率','RKHS',.543,''],['籽粒產量','RKHS',.468,'y'],['籽粒產量','GBLUP',.416,'y'],['籽粒產量','基準：測交種平均',-.113,'s']].map(a=>bar(a[0],a[2],.75,a[3],a[1])).join('');
+$('#accF').innerHTML=[['基準：測交種 × 環境',-.033,'s'],['＋ 基因組關係（G）',.134,''],['＋ G×E 交互作用',.176,''],['LightGBM：G＋E',.339,'y'],['LightGBM：G＋E＋表型體學',.399,'y']].map(a=>bar(a[0],a[1],.45,a[2])).join('');
+
+/* ---------- view 5: screen ---------- */
+let D=null,sel=null;
+const ST_ORDER=['德州','喬治亞','南卡羅來納','德拉瓦','印第安納','密西根','愛荷華','內布拉斯加','威斯康辛','紐約'];
+const NORTH=['密西根','威斯康辛','紐約','內布拉斯加','愛荷華'];
+const P0={rankBy:'mean',dta:72,moi:22,minAdv:-3,ok:false,states:ST_ORDER.slice()};
+const PRESETS=[['全面篩選（不設條件）',{}],['產量導向',{ok:true}],['早熟・低含水率',{dta:62,moi:17,ok:true}],['跨環境穩定性',{rankBy:'worst',ok:true}],['北部玉米帶',{states:NORTH,ok:true,dta:65}],['南部高溫環境',{states:['德州','喬治亞','南卡羅來納'],rankBy:'stab'}]];
+let S=Object.assign({},P0,store.scr||{});let preset=store.preset??0;
+$('#presets').innerHTML=PRESETS.map((p,i)=>`<button data-p="${i}">${p[0]}</button>`).join('');
+$$('#presets button').forEach(b=>b.addEventListener('click',()=>{preset=+b.dataset.p;S=Object.assign({},P0,PRESETS[preset][1]);if(S.states!==P0.states)S.states=S.states.slice();syncCtl();compute()}));
+function syncCtl(){$('#rankBy').value=S.rankBy;$('#dta').value=S.dta;$('#moi').value=S.moi;$('#minAdv').value=S.minAdv;$('#fOK').checked=S.ok;
+ $('#dtaO').textContent=S.dta>=72?'不設限':S.dta+' 天';$('#moiO').textContent=S.moi>=22?'不設限':S.moi.toFixed(1)+'%';$('#minO').textContent=S.minAdv<=-3?'不設限':sg(S.minAdv,1)+' t/ha';
+ $$('#sites input').forEach(c=>c.checked=S.states.includes(c.value));$$('#presets button').forEach((b,i)=>b.classList.toggle('on',i===preset))}
+const ctl=(id,k,num)=>$(id).addEventListener('input',e=>{S[k]=num?+e.target.value:e.target.value;preset=-1;syncCtl();compute()});
+ctl('#rankBy','rankBy');ctl('#dta','dta',1);ctl('#moi','moi',1);ctl('#minAdv','minAdv',1);
+$('#fOK').addEventListener('change',e=>{S.ok=e.target.checked;preset=-1;syncCtl();compute()});
+const col=v=>{const x=Math.max(-3,Math.min(3,v))/3;const a=[[122,74,34],[196,154,108],[231,226,211],[127,191,110],[37,107,42]];const p=(x+1)*2,i=Math.min(3,Math.floor(p)),f=p-i;return `rgb(${a[i].map((c,k)=>Math.round(c+(a[i+1][k]-c)*f)).join(',')})`};
+const nm=h=>h.replace('/',' × ');
+let R=[],sites=[];
+function compute(){
+ if(!D)return;store.scr=S;store.preset=preset;save();
+ sites=D.sites.map((s,i)=>({...s,i})).filter(s=>S.states.includes(s.state));
+ const idx=sites.map(s=>s.i);
+ R=[];for(const h of D.h){const [id,p1,t,dta,moi,ph,nobs,fok,adv]=h;
+  if(S.ok&&!fok)continue;if(S.dta<72&&(dta==null||dta>S.dta))continue;if(S.moi<22&&(moi==null||moi>S.moi))continue;
+  if(!idx.length)continue;const a=idx.map(i=>adv[i]);const mean=a.reduce((x,y)=>x+y,0)/a.length,worst=Math.min(...a),sd=Math.sqrt(a.reduce((x,y)=>x+(y-mean)**2,0)/a.length);
+  if(S.minAdv>-3&&worst<S.minAdv)continue;
+  R.push({id,p1,t,dta,moi,ph,nobs,adv,mean,worst,sd,score:S.rankBy==='mean'?mean:S.rankBy==='worst'?worst:mean-sd})}
+ R.sort((a,b)=>b.score-a.score);
+ if(!sel||!R.find(r=>r.id===sel))sel=R[0]?.id||null;
+ draw()}
+function draw(){
+ const n=R.length,N=D.h.length;
+ const best=sites.map(s=>{let b=null;for(const r of R)if(!b||r.adv[s.i]>b.adv[s.i])b=r;return b});
+ const top=R[0];
+ $('#kpis').innerHTML=`<div><b>${fmt(n)}</b><span>／${fmt(N)} 個雜交種符合選拔條件</span></div><div><b>${fmt(sites.length)}</b><span>個目標環境，共 ${fmt(n*sites.length)} 筆預測值</span></div><div><b style="color:var(--leafink)">${top?sg(top.mean):'—'}</b><span>第 1 名之平均產量偏差（t/ha）${top?`：${esc(nm(top.id))}`:''}</span></div><div><b>${fmt(new Set(best.filter(Boolean).map(b=>b.id)).size)}</b><span>個不同雜交種分居各環境首位（G×E 排序交叉）</span></div>`;
+ $('#where').innerHTML=sites.length&&n?sites.map(s=>{const l=R.slice().sort((a,b)=>b.adv[s.i]-a.adv[s.i]).slice(0,3);return `<div class="s"><header><b>${esc(s.state)}</b><span>${esc(s.code)}・環境平均 ${fmt(s.mean,1)} t/ha</span></header><ol>${l.map(r=>`<li><button data-h="${esc(r.id)}">${esc(nm(r.id))}</button><em>${sg(r.adv[s.i],1)}</em><small>（${fmt(s.mean+r.adv[s.i],1)} t/ha${r.dta!=null?`・DTA ${fmt(r.dta)} 天・MOI ${fmt(r.moi,1)}%`:''}）</small></li>`).join('')}</ol></div>`}).join(''):'<p class="mut">無雜交種符合目前條件，請放寬散粉期、含水率或最低產量偏差。</p>';
+ const top25=R.slice(0,25);
+ $('#hm').innerHTML=`<thead><tr><th></th>${sites.map(s=>`<th title="${esc(s.state)} ${esc(s.id)}">${esc(s.code)}</th>`).join('')}</tr></thead><tbody>${top25.map((r,k)=>`<tr class="${r.id===sel?'sel':''}"><th><button data-h="${esc(r.id)}">${k+1}. ${esc(nm(r.id))}</button></th>${sites.map((s,j)=>{const v=r.adv[s.i];return `<td class="${best[j]&&best[j].id===r.id?'best':''}" style="background:${col(v)};color:${Math.abs(v)<1.2?'#1b211d':'#fff'}" title="${esc(nm(r.id))} @ ${esc(s.code)}：${sg(v)} t/ha">${Math.abs(v)<.05?'0.0':(v>0?'':'−')+Math.abs(v).toFixed(1)}</td>`}).join('')}</tr>`).join('')}</tbody>`;
+ $('#rk tbody').innerHTML=R.slice(0,100).map((r,k)=>`<tr class="${r.id===sel?'sel':''}" data-h="${esc(r.id)}" tabindex="0"><td>${k+1}</td><td>${esc(nm(r.id))}</td><td class="num">${sg(r.mean)}</td><td class="num">${sg(r.worst)}</td><td class="num">${fmt(r.dta,1)}</td><td class="num">${fmt(r.moi,1)}</td><td class="num">${r.nobs==null?'—':r.nobs}</td></tr>`).join('');
+ detail();
+}
+function detail(){
+ const r=D.h.find(h=>h[0]===sel);if(!r){$('#det').innerHTML='<p class="mut">沒有可顯示的組合。</p>';return}
+ const [id,p1,t,dta,moi,ph,nobs,fok,adv]=r;const rr=R.find(x=>x.id===id);
+ const order=D.sites.map((s,i)=>({s,i,v:adv[i]})).sort((a,b)=>b.v-a.v);
+ const good=order.filter(o=>o.v>=1).map(o=>o.s.state+' '+o.s.code);
+ $('#det').innerHTML=`<div style="display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline;justify-content:space-between"><h3 style="font-size:22px;font-weight:900">${esc(nm(id))}</h3><span class="small mut">母本 ${esc(p1)}・測交種 ${esc(t)}${rr?`・目前排序第 ${R.indexOf(rr)+1}`:'・未符合目前選拔條件'}</span></div>
+ <div class="kpis" style="margin:12px 0 4px"><div><b>${dta==null?'—':fmt(dta,1)}</b><span>預測散粉期（天）</span></div><div><b>${moi==null?'—':fmt(moi,1)+'%'}</b><span>預測籽粒含水率</span></div><div><b>${ph==null?'—':fmt(ph)+' cm'}</b><span>預測株高</span></div><div><b>${nobs==null?'—':nobs}</b><span>具田間觀測之場次數</span></div></div>
+ <p style="margin:10px 0 0"><b>適栽環境（偏差 ≥ +1 t/ha）：</b>${good.length?esc(good.join('、')):'無環境之預測偏差達 +1 t/ha'}</p>
+ <div class="bars">${order.map(o=>{const w=Math.min(50,Math.abs(o.v)/4*50);return `<div class="brow"><span>${esc(o.s.state)} ${esc(o.s.code)}</span><div class="tr"><i style="${o.v>=0?`left:50%;width:${w}%;background:var(--leaf)`:`right:50%;width:${w}%;background:var(--soil)`}"></i></div><b class="num">${sg(o.v,1)}</b></div>`}).join('')}</div>
+ <p class="note">長條為預測籽粒產量相對環境平均之偏差（綠：正偏差；褐：負偏差），刻度 ±4 t/ha。</p>`}
+const pick=e=>{const b=e.target.closest('[data-h]');if(!b)return;sel=b.dataset.h;draw();if(b.closest('#where')||b.closest('#hm'))$('#det').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'})};
+['#where','#hm','#rk'].forEach(s=>$(s).addEventListener('click',pick));
+$('#rk').addEventListener('keydown',e=>{if(e.key==='Enter')pick(e)});
+$('#copy').addEventListener('click',async()=>{const h=['rank','hybrid','mean_adv_t_ha','worst_site_adv','DTA_days','MOI_pct',...sites.map(s=>s.id)];const L=[h.join(','),...R.slice(0,100).map((r,k)=>[k+1,r.id,r.mean.toFixed(2),r.worst.toFixed(2),r.dta??'',r.moi??'',...sites.map(s=>r.adv[s.i])].join(','))];try{await navigator.clipboard.writeText(L.join('\n'));$('#copyok').textContent='已複製，可貼到 Excel'}catch(e){$('#copyok').textContent='瀏覽器不允許複製'}});
+async function loadData(){
+ try{const res=await fetch('data/screen.json');const rd=res.body.getReader();const ch=[];let got=0;
+  for(;;){const {done,value}=await rd.read();if(done)break;ch.push(value);got+=value.length;$('#load').textContent=`正在載入篩選結果… ${fmt(got/1024)} KB`}
+  const buf=new Uint8Array(got);let o=0;for(const c of ch){buf.set(c,o);o+=c.length}
+  D=JSON.parse(new TextDecoder().decode(buf));
+  const states=ST_ORDER.filter(s=>D.sites.some(x=>x.state===s));
+  $('#sites').innerHTML=states.map(s=>`<label class="chip"><input type="checkbox" value="${esc(s)}">${esc(s)}</label>`).join('');
+  $$('#sites input').forEach(c=>c.addEventListener('change',()=>{S.states=$$('#sites input:checked').map(x=>x.value);preset=-1;syncCtl();compute()}));
+  $('#siteT tbody').innerHTML=D.sites.map(s=>`<tr><td><b>${esc(s.code)}</b></td><td>${esc(s.state)}</td><td>${s.lat.toFixed(2)}, ${s.lon.toFixed(2)}</td><td>${esc(s.plant)} → ${esc(s.harvest)}</td><td class="num">${s.t==null?'—':fmt(s.t,1)+' °C'}</td><td><div class="rain"><span style="width:${(s.rain||0)/10}px"></span>${s.rain==null?'—':fmt(s.rain)+' mm'}</div></td><td class="num">${fmt(s.sun,1)}</td><td class="num">${s.P==null?'—':fmt(s.P)+' / '+fmt(s.K)}</td><td><span class="pill ok">已擷取</span></td></tr>`).join('');
+  $('#load').hidden=true;$('#scr').hidden=false;syncCtl();compute()}
+ catch(e){$('#load').textContent='篩選結果載入失敗，請重新整理頁面。'}}
+
+/* ---------- routing ---------- */
+const VIEWS=['data','import','weather','model','screen'];
+function route(){const v=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):'data';$$('.view').forEach(x=>x.classList.toggle('on',x.id==='v-'+v));
+ $$('#steps a').forEach((a,i)=>{a.classList.toggle('on',a.dataset.v===v);a.classList.toggle('done',i<VIEWS.indexOf(v));a.toggleAttribute('aria-current',a.dataset.v===v)})}
+addEventListener('hashchange',()=>{route();scrollTo(0,0)});route();loadData();
+}
+</script>
+</body>
+</html>
