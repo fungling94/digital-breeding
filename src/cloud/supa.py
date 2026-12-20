@@ -60,13 +60,14 @@ def _clean(v):
     return v
 
 
-def copy_df(conn, table: str, df: pd.DataFrame):
-    """以 COPY 大量寫入（比逐列 insert 快很多）。"""
+def copy_df(conn, table: str, df: pd.DataFrame, batch: int = 5000):
+    """大量寫入。breeding 的表都開了 RLS，Postgres 不允許 COPY，所以改用批次 INSERT（psycopg 會以 pipeline 送出）。"""
     cols = list(df.columns)
+    sql = f"insert into breeding.{table} ({', '.join(cols)}) values ({', '.join(['%s'] * len(cols))})"
+    rows = [[_clean(v) for v in row] for row in df.itertuples(index=False, name=None)]
     with conn.cursor() as cur:
-        with cur.copy(f"copy breeding.{table} ({', '.join(cols)}) from stdin") as cp:
-            for row in df.itertuples(index=False, name=None):
-                cp.write_row([_clean(v) for v in row])
+        for i in range(0, len(rows), batch):
+            cur.executemany(sql, rows[i:i + batch])
     print(f"[db] {table}: {len(df)} rows", flush=True)
 
 
