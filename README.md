@@ -82,6 +82,10 @@ sh src/run_all.sh
 
 輸出會寫到 `out/`（基本資料與品管）及 `out_hd/`（高密度基因型分析結果與圖），兩者皆不會被上傳到 Git。
 
+### 在 Google Cloud 自動執行
+
+正式（模擬上線）版本改為從 Supabase 讀資料、在 Google Cloud Run Jobs 執行、結果與 PDF 報告寫回 Supabase，見 [`deploy/README.md`](deploy/README.md)。
+
 ### 只想看結果？
 
 - 平台介面：用瀏覽器開啟 `platform/index.html`

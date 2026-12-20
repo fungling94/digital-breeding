@@ -1,0 +1,76 @@
+# 建置容器 → 部署 Cloud Run Job「breeding-pipeline」（必要時順便執行一次並印出紀錄）
+# 登入 Google Cloud 用「工作負載身分聯盟」，repo 裡不存任何金鑰（設定見 deploy/gcp_setup.sh）
+name: Cloud Run 預測流程
+
+on:
+  push:
+    branches: [main]
+    paths: [src/**, Dockerfile, requirements-cloud.txt, .github/workflows/cloud-run.yml]
+  workflow_dispatch:
+    inputs:
+      execute:
+        description: 部署後立刻執行一次預測流程
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: cloud-run-pipeline
+  cancel-in-progress: false
+
+env:
+  PROJECT_ID: digital-breeding-518303
+  PROJECT_NUMBER: "REPLACE_WITH_PROJECT_NUMBER"
+  REGION: asia-east1
+  JOB: breeding-pipeline
+  SUPABASE_URL: https://icgvetfwqquehztmlodw.supabase.co
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/${{ env.PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github-pool/providers/github
+          service_account: github-deployer@${{ env.PROJECT_ID }}.iam.gserviceaccount.com
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: 建置並上傳容器映像
+        run: |
+          IMAGE=${REGION}-docker.pkg.dev/${PROJECT_ID}/breeding/pipeline:${GITHUB_SHA::12}
+          gcloud auth configure-docker ${REGION}-docker.pkg.dev --quiet
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+
+      - name: 部署 Cloud Run Job
+        run: |
+          gcloud run jobs deploy "$JOB" --region "$REGION" --image "$IMAGE" \
+            --service-account "breeding-pipeline@${PROJECT_ID}.iam.gserviceaccount.com" \
+            --cpu 4 --memory 16Gi --task-timeout 3h --max-retries 0 --tasks 1 \
+            --set-secrets SUPABASE_DB_PASSWORD=supabase-db-password:latest,SUPABASE_SECRET_KEY=supabase-secret-key:latest \
+            --set-env-vars SUPABASE_URL=${SUPABASE_URL},IMAGE=${IMAGE},KEEP_RUNS=3
+
+      - name: 執行一次並等待結果
+        if: github.event_name == 'workflow_dispatch' && inputs.execute
+        run: |
+          EXEC=$(gcloud run jobs execute "$JOB" --region "$REGION" --async \
+                   --update-env-vars TRIGGERED_BY=github-actions --format='value(metadata.name)')
+          echo "execution: $EXEC"
+          for i in $(seq 1 450); do
+            DONE=$(gcloud run jobs executions describe "$EXEC" --region "$REGION" --format='value(status.completionTime)')
+            [ -n "$DONE" ] && break
+            sleep 30
+          done
+          gcloud logging read "resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"$JOB\" AND labels.\"run.googleapis.com/execution_name\"=\"$EXEC\"" \
+            --order=asc --limit=3000 --format='value(textPayload)' || true
+          OK=$(gcloud run jobs executions describe "$EXEC" --region "$REGION" --format='value(status.succeededCount)')
+          [ "$OK" = "1" ] || { echo "::error::Cloud Run Job 執行失敗：$EXEC"; exit 1; }
