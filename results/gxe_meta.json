@@ -1,0 +1,23 @@
+{
+ "records": 28460,
+ "envs": 56,
+ "hybrids": 2402,
+ "G_PCs_80pct": 86,
+ "E_PCs": 10,
+ "env_covariates_used": 780,
+ "E_PC_var_explained": [
+  0.175,
+  0.145,
+  0.101,
+  0.074,
+  0.051,
+  0.046,
+  0.039,
+  0.032,
+  0.03,
+  0.026
+ ],
+ "forward_test_records": 7767,
+ "forward_test_envs": 16,
+ "forward_new_line_records": 12
+}

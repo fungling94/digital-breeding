@@ -1,0 +1,33 @@
+{
+ "germplasm": 2420,
+ "study": 96,
+ "observation_unit": 63189,
+ "observation": 561070,
+ "trait": 10,
+ "marker": 2060,
+ "env_covariate": 54096,
+ "genotype_matrix": [
+  2420,
+  2060
+ ],
+ "envs_with_covariates": 69,
+ "n_env_covariates": 784,
+ "weather_vars": [
+  "ALLSKY_SFC_PAR_TOT",
+  "ALLSKY_SFC_SW_DNI",
+  "ALLSKY_SFC_SW_DWN",
+  "GWETPROF",
+  "GWETROOT",
+  "GWETTOP",
+  "PRECTOTCORR",
+  "PS",
+  "QV2M",
+  "RH2M",
+  "T2M",
+  "T2MDEW",
+  "T2MWET",
+  "T2M_MAX",
+  "T2M_MIN",
+  "WS2M"
+ ]
+}

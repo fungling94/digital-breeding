@@ -1,0 +1,32 @@
+{
+ "h2": {
+  "YLD": 0.641,
+  "DTA": 0.851,
+  "PH": 0.896,
+  "MOI": 0.703
+ },
+ "dta_limit_g": 2.306,
+ "n_lines": 995,
+ "n_lines_flowering_ok": 971,
+ "target_envs_2021": [
+  "DEH1_2021",
+  "GAH2_2021",
+  "IAH4_2021",
+  "INH1_2021",
+  "MIH1_2021",
+  "NEH1_2021",
+  "NEH2_2021",
+  "NEH3_2021",
+  "NYH2_2021",
+  "NYH3_2021",
+  "NYS1_2021",
+  "SCH1_2021",
+  "TXH1_2021",
+  "TXH2_2021",
+  "TXH3_2021",
+  "WIH1_2021",
+  "WIH2_2021",
+  "WIH3_2021"
+ ],
+ "corr_top_line_index_vs_obs": null
+}

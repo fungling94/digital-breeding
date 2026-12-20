@@ -1,0 +1,4 @@
+{"target_traits": {"YLD_t_ha": 1.0, "MOI_pct": -0.3},
+ "target_envs": ["TX", "NE", "IA"],
+ "constraints": {"DTA_days_max_over_regional_mean": 2.3},
+ "candidates": {"lines": "all", "testers": ["PHP02", "PHK76", "LH195"]}}

@@ -1,0 +1,29 @@
+{
+ "vcf_sites": 437214,
+ "biallelic_sites": 427478,
+ "parents_total": 1022,
+ "parents_matched": 1008,
+ "unmatched_examples": [
+  "PHW65_MOG_0200",
+  "PHW65_MOG_0060",
+  "PHW65_MOG_0221",
+  "PHW65_MOG_0393",
+  "PHW65_MOG_0192",
+  "PHW65_MOG_0651",
+  "PHN11_PHW65_0032",
+  "PHW65_MOG_0075",
+  "PHW65_MOG_0195",
+  "PHN11_PHW65_0094",
+  "PHW65_MOG_0388",
+  "PHW65_MOG_0115",
+  "PHW65_MOG_0675",
+  "LH123HT"
+ ],
+ "removed_missing>20%": 5901,
+ "removed_maf<5%": 112408,
+ "markers_after_qc": 309169,
+ "median_parent_het_rate": 0.0,
+ "hybrids_with_both_parents": 2404,
+ "hybrids_total": 2420,
+ "markers_pruned_50kb": 22359
+}

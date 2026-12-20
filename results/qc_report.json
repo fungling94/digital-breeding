@@ -1,0 +1,96 @@
+{
+ "phenotype": {
+  "records_in": 428300,
+  "removed_out_of_range": 5,
+  "removed_outliers_|z|>4": 6109
+ },
+ "environments": {
+  "YLD": {
+   "kept": 77,
+   "dropped_low_h2_or_small": 19,
+   "median_h2": 0.533
+  },
+  "DTA": {
+   "kept": 84,
+   "dropped_low_h2_or_small": 12,
+   "median_h2": 0.687
+  },
+  "DTS": {
+   "kept": 83,
+   "dropped_low_h2_or_small": 12,
+   "median_h2": 0.734
+  },
+  "PH": {
+   "kept": 84,
+   "dropped_low_h2_or_small": 8,
+   "median_h2": 0.685
+  },
+  "EH": {
+   "kept": 82,
+   "dropped_low_h2_or_small": 11,
+   "median_h2": 0.659
+  },
+  "MOI": {
+   "kept": 81,
+   "dropped_low_h2_or_small": 15,
+   "median_h2": 0.597
+  },
+  "STD": {
+   "kept": 71,
+   "dropped_low_h2_or_small": 21,
+   "median_h2": 0.475
+  }
+ },
+ "genotype": {
+  "n_individuals": 2420,
+  "n_markers": 2060,
+  "markers_maf<0.05": 67,
+  "maf_median": 0.188,
+  "individual_het_rate_median": 0.44,
+  "individuals_het<0.05(疑似非雜交種)": 9,
+  "duplicate_genotype_groups": 942,
+  "individuals_in_duplicate_groups": 2223,
+  "duplicate_groups_sharing_parent1": 939,
+  "finding": "同一非測交親本(parent1)配不同測交種(parent2)的雜交種，基因型完全相同 → 基因型矩陣實際只反映 parent1 自交系；模型改為 測交種固定效應 + 自交系標記效應，交叉驗證須以 parent1 分組避免資訊洩漏",
+  "n_parent1": 1009,
+  "n_parent2_testers": 34,
+  "note": "上游已做缺失率>10%、MAF<5% 過濾與平均值插補（四捨五入為整數）"
+ },
+ "blue": {
+  "YLD": {
+   "n_hybrids": 2420,
+   "mean": 9.98,
+   "sd": 0.9
+  },
+  "DTA": {
+   "n_hybrids": 2419,
+   "mean": 63.84,
+   "sd": 2.35
+  },
+  "DTS": {
+   "n_hybrids": 2419,
+   "mean": 64.86,
+   "sd": 2.45
+  },
+  "PH": {
+   "n_hybrids": 2420,
+   "mean": 225.54,
+   "sd": 12.59
+  },
+  "EH": {
+   "n_hybrids": 2420,
+   "mean": 106.8,
+   "sd": 9.84
+  },
+  "MOI": {
+   "n_hybrids": 2420,
+   "mean": 17.32,
+   "sd": 1.45
+  },
+  "STD": {
+   "n_hybrids": 2325,
+   "mean": 64.36,
+   "sd": 3.45
+  }
+ }
+}

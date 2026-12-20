@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>數位育種預測流程</title>
+<meta name="claude:search" content="一支可自動播放的動畫說明影片，分十段介紹數位育種預測流程：輸入基因型、表型、表型體學與環境資料，經品質檢查、GWAS、基因組預測與基因型×環境模型，在電腦裡模擬田間試驗並輸出推薦組合排名。播放器旁同步顯示逐段白話說明與名詞解釋，並附平台效益試算器。下方附種苗公司要準備的資料輸入模板與輸出報告說明。深綠田野底色配玉米黃重點，像產品介紹影片加技術規格表。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f2e7,#101814);--ink:light-dark(#1b211d,#ece7da);--mut:light-dark(#5b625c,#a7ab9f);--line:light-dark(#ddd5c2,#2a352f);--card:light-dark(#fffdf7,#17221c);--corn:#f2c230;--leaf:#4f9d47;--soil:#9a6434;--field:#0f2b22}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.15;margin:0}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.scroll{overflow-x:auto}
+code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.92em;overflow-wrap:anywhere}
+button{font:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:3px solid var(--corn);outline-offset:2px}
+
+/* hero / player */
+#top{background:var(--field);color:#f3eedf;min-height:100vh;min-height:100dvh;padding-block:10px 8px;display:flex;flex-direction:column;justify-content:center}
+#top>.wrap{width:100%}
+#top h1{font-size:clamp(17px,1.8vw,22px);font-weight:900;margin:0 0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#top>.wrap{max-width:1640px}
+.pw{display:flex;gap:20px;justify-content:center;align-items:flex-start}
+.main{flex:none;width:min(calc(100vw - 2*max(4vw,16px) - 400px),calc((100vh - 178px)*16/9));width:min(calc(100vw - 2*max(4vw,16px) - 400px),calc((100dvh - 178px)*16/9))}
+#ex{flex:0 0 380px;align-self:stretch;max-height:calc(100dvh - 20px);overflow-y:auto;background:#f6f2e7;color:#1b211d;border-radius:10px;padding:14px 18px;font-size:15.5px;line-height:1.7}
+#ex .eh{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#5b625c;font-size:14px}
+#ex .eh button{min-height:40px;min-width:44px;border:1px solid #cfc6b0;background:#fff;color:#1b211d;border-radius:8px;padding:0 10px;font-size:14px}
+#ex h2{font-size:21px;font-weight:900;margin:8px 0 6px;color:#0f2b22}
+#ex p{margin:0 0 10px}
+#ex h3{font-size:15px;color:#7c4b20;margin:14px 0 4px}
+#ex dl{margin:0}#ex dt{font-weight:700;color:#0f2b22;margin-top:6px}#ex dd{margin:0;color:#3d443f}
+@media(max-width:1000px){.pw{flex-direction:column;align-items:stretch}.main{width:min(100%,calc((100dvh - 178px)*16/9));margin:0 auto}#ex{flex:none;max-height:none}}
+#calc{background:light-dark(#fffdf7,#131d18)}
+.cg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:28px;align-items:start}
+@media(max-width:860px){.cg{grid-template-columns:minmax(0,1fr)}}
+.fld{display:grid;gap:6px;margin-bottom:14px}.fld label{font-weight:700}.fld small{color:var(--mut)}
+.fld input,.fld select{font:inherit;font-size:16px;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.fld input[type=range]{padding:0;accent-color:#4f9d47}
+.cmp{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+.cmp>div{border-radius:12px;padding:16px 18px;color:#f3eedf}
+.cmp .no{background:#5a3a1e}.cmp .yes{background:#0f2b22}
+.cmp b{display:block;font-size:clamp(28px,4vw,40px);font-weight:900;line-height:1.1;font-variant-numeric:tabular-nums}
+.cmp .yes b{color:#f2c230}.cmp span{font-size:14px;color:#d9d2c0}
+.kv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;margin-top:16px;font-size:16px}
+.kv dd{margin:0;font-weight:900;text-align:right;font-variant-numeric:tabular-nums}.kv dt{color:var(--mut)}
+#lede{color:var(--mut);max-width:48em;margin:0 0 28px;font-size:17px}
+#player:fullscreen{width:100vw;height:100vh;aspect-ratio:auto;border-radius:0;background:#000}
+#player{position:relative;width:100%;aspect-ratio:16/9;background:#0b211a;border-radius:10px;overflow:hidden;box-shadow:0 20px 50px #0006}
+#stage{position:absolute;left:0;top:0;width:1280px;height:720px;transform-origin:0 0;color:#f3eedf;background:radial-gradient(120% 90% at 80% 0%,#1d4a39 0%,#0f2b22 55%,#0b211a 100%);font-family:"Noto Sans TC",sans-serif;overflow:hidden}
+.ctrl{display:flex;gap:8px;align-items:center;margin-top:8px}
+.ctrl button{min-height:44px;border:0;border-radius:8px;padding:0 16px;background:var(--corn);color:#1b1a10;font-weight:700}
+.ctrl .ghost{background:#ffffff14;color:#f3eedf}
+#bar{flex:1 1 80px;height:44px;display:flex;align-items:center;cursor:pointer}
+#bar div{height:8px;width:100%;border-radius:4px;background:#ffffff22;position:relative;overflow:hidden}
+#bar span{position:absolute;inset:0 auto 0 0;background:var(--corn);width:0}
+#clock{font-variant-numeric:tabular-nums;color:#c9d3c4;font-size:14px}
+#chap{display:flex;gap:6px;margin-top:6px;padding-bottom:2px}
+#chap button{flex:none;min-height:44px;border:1px solid #ffffff26;background:transparent;color:#d9dfd2;border-radius:22px;padding:0 14px;font-size:14px}
+#chap button.on{background:#f2c23026;border-color:var(--corn);color:#fff}
+
+/* stage internals (1280x720 coordinate space) */
+.sc{position:absolute;inset:0;display:none}
+.sc>h2{position:absolute;left:64px;top:40px;font-size:40px;font-weight:900;color:#fff}
+.sc>.kick{position:absolute;left:64px;top:16px;font-size:18px;color:var(--corn);font-weight:700}
+#sub{position:absolute;left:0;right:0;bottom:0;height:104px;padding:16px 80px;background:linear-gradient(#0000,#06140fdd 30%);display:flex;align-items:center;justify-content:center;text-align:center;font-size:27px;line-height:1.45;font-weight:500;color:#fff}
+#logo{position:absolute;right:24px;top:6px;font-size:13px;color:#ffffffa0;font-weight:700;background:#00000040;padding:4px 12px;border-radius:14px;z-index:2}
+.box{position:absolute}
+.card{background:#ffffff0f;border:1px solid #ffffff22;border-radius:14px;padding:18px 20px}
+.big{font-size:56px;font-weight:900;color:var(--corn);font-variant-numeric:tabular-nums;line-height:1}
+.lab{font-size:19px;color:#c9d3c4}
+.y{color:var(--corn)}.g{color:#8fd07f}.s{color:#d79a5f}
+.row{display:flex;gap:12px;align-items:center}
+.pill{display:inline-block;padding:4px 12px;border-radius:20px;background:#f2c23026;color:var(--corn);font-weight:700;font-size:17px}
+.hb{height:34px;border-radius:6px;background:var(--leaf);position:relative;overflow:hidden}
+.hb.y2{background:var(--corn)}.hb.s2{background:var(--soil)}
+.ar{stroke:#f2c230;stroke-width:3;fill:none}
+
+/* lower page */
+.sec h2{font-size:clamp(26px,3.2vw,38px);font-weight:900;margin-bottom:8px}
+.sec .intro{color:var(--mut);max-width:48em;margin:0 0 24px}
+#steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:2px;margin:6px 0 28px;border-radius:10px;overflow:hidden}
+#steps div{background:var(--field);color:#f3eedf;padding:14px 14px 16px}
+#steps div:nth-child(-n+4){background:#2d5b45}
+#steps b{display:block;color:var(--corn);font-size:15px}
+#steps span{font-size:14px;color:#c9d3c4}
+.tpl{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+.t{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px clamp(14px,2vw,24px)}
+.t header{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:baseline;justify-content:space-between}
+.t h3{font-size:21px}
+.t h3 small{font-size:14px;font-weight:500;color:var(--mut);margin-left:8px}
+.t p{margin:6px 0 12px;color:var(--mut)}
+.need{display:inline-block;font-size:13px;font-weight:700;border-radius:4px;padding:1px 7px;background:#4f9d4726;color:light-dark(#2c6b27,#8fd07f)}
+.opt{background:#9a643424;color:light-dark(#7c4b20,#d79a5f)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mut);font-weight:700}
+td:first-child{white-space:nowrap}
+.copy{min-height:44px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:8px;padding:0 14px;font-size:14px}
+.out{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:14px}
+.out div{border-top:4px solid var(--leaf);background:var(--card);padding:14px 16px;border-radius:0 0 10px 10px}
+.out b{display:block;font-size:17px}
+.out code{color:var(--mut);font-size:13px}
+.note{border-left:4px solid var(--corn);padding:4px 0 4px 16px;max-width:56em}
+.note li{margin:4px 0}
+footer{color:var(--mut);font-size:14px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--mut);font-size:12px}.stack td:empty{display:none}}
+body.rec{background:#000}body.rec #top{padding:0;background:#000;min-height:0;display:block}body.rec .pw{display:block}body.rec .main{width:auto}body.rec #ex{display:none}body.rec #top h1,body.rec .ctrl,body.rec #chap{display:none}body.rec .band:not(#top),body.rec #top>.wrap>:not(.pw){display:none}body.rec #top>.wrap{max-width:none}body.rec #player{width:1280px;height:720px;border-radius:0;aspect-ratio:auto}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<section id="top" class="band">
+<div class="wrap">
+<div class="pw"><div class="main">
+<h1>數位育種預測流程（示範資料：美國玉米 G2F 公開資料）</h1>
+
+<div id="player"><div id="stage">
+<div id="logo">示範資料：美國玉米 G2F（Genomes to Fields）公開資料 2018–2021</div>
+
+<!-- 1 -->
+<section class="sc">
+ <div class="kick" data-a="fade" data-t="0">研究背景</div>
+ <h2 data-a="up" data-t=".1">以預測模型預先模擬田間試驗</h2>
+ <div class="box" style="left:64px;top:96px;font-size:19px;color:#f2c230;font-weight:700" data-a="fade" data-t=".5">本影片示範資料：美國玉米 Genomes to Fields（G2F）公開資料，全部數值均為實際分析結果</div>
+ <div class="box" style="left:64px;top:140px;width:1150px">
+  <div class="row" style="margin-bottom:10px;margin-top:14px" data-a="fade" data-t=".6"><span class="lab" style="width:150px">傳統育種</span><span style="font-size:20px">每一雜交組合均須經田間試驗，並經多地點、多年度驗證</span></div>
+  <div class="row" style="height:54px">
+   <span style="width:150px"></span>
+   <div style="flex:1;display:flex;gap:6px">
+    <div class="hb s2" style="width:0" data-a="grow" data-w="24" data-t="1"><span style="position:absolute;left:12px;top:5px;font-size:17px;white-space:nowrap">雜交組合配製</span></div>
+    <div class="hb s2" style="width:0" data-a="grow" data-w="34" data-t="1.6"><span style="position:absolute;left:12px;top:5px;font-size:17px;white-space:nowrap">單季田間試驗</span></div>
+    <div class="hb s2" style="width:0" data-a="grow" data-w="40" data-t="2.2"><span style="position:absolute;left:12px;top:5px;font-size:17px;white-space:nowrap">多環境試驗（MET）</span></div>
+   </div>
+  </div>
+  <div class="row" style="margin:30px 0 10px" data-a="fade" data-t="4.4"><span class="lab y" style="width:150px">數位育種</span><span style="font-size:20px">先以模型預測，僅將高潛力組合送入田間驗證</span></div>
+  <div class="row" style="height:54px">
+   <span style="width:150px"></span>
+   <div style="flex:1;display:flex;gap:6px">
+    <div class="hb y2" style="width:0;color:#1b1a10" data-a="grow" data-w="18" data-t="4.8"><span style="position:absolute;left:12px;top:5px;font-size:17px;white-space:nowrap;font-weight:700">資料整合</span></div>
+    <div class="hb y2" style="width:0;color:#1b1a10" data-a="grow" data-w="16" data-t="5.3"><span style="position:absolute;left:12px;top:5px;font-size:17px;white-space:nowrap;font-weight:700">模型預測</span></div>
+    <div class="hb" style="width:0" data-a="grow" data-w="26" data-t="5.8"><span style="position:absolute;left:12px;top:5px;font-size:17px;white-space:nowrap">田間驗證（篩選後）</span></div>
+   </div>
+  </div>
+ </div>
+ <div class="box row" style="left:64px;top:430px;width:1150px;gap:18px" data-a="up" data-t="7.6">
+  <div class="card" style="flex:1"><div class="big" data-a="count" data-n="2420" data-t="7.8" data-d="1.4">0</div><div class="lab">雜交組合</div></div>
+  <div class="card" style="flex:1"><div class="big" data-a="count" data-n="96" data-t="8" data-d="1.4">0</div><div class="lab">試驗環境（地點×年度）</div></div>
+  <div class="card" style="flex:1"><div class="big" data-a="count" data-n="561070" data-t="8.2" data-d="1.4">0</div><div class="lab">筆田間性狀觀測值</div></div>
+  <div class="card" style="flex:1"><div class="big" data-a="count" data-n="437214" data-t="8.4" data-d="1.4">0</div><div class="lab">個 SNP 分子標記</div></div>
+ </div>
+</section>
+
+<!-- 1b benefit -->
+<section class="sc">
+ <div class="kick">平台效益</div>
+ <h2>同一批候選組合：沒有平台 vs 有平台</h2>
+ <div class="box card" style="left:64px;top:118px;width:560px;height:236px;border-color:#9a6434" data-a="up" data-t="3.4">
+  <div style="font-size:22px;font-weight:900;color:#f0c08f">沒有平台：全部實地種植</div>
+  <div class="row" style="align-items:baseline;gap:10px;margin-top:6px"><div class="big" style="color:#f0c08f" data-a="count" data-n="43272" data-t="3.8">0</div><div class="lab">個田間小區</div></div>
+  <div class="lab" style="font-size:16px">2,404 個組合 × 18 個地點</div>
+  <div class="hb s2" style="height:16px;margin:10px 0;width:0" data-a="grow" data-w="100" data-t="4"></div>
+  <div style="font-size:17px">收穫後才知道結果；24 個新組合還須先花一季配製種子</div>
+ </div>
+ <div class="box card" style="left:656px;top:118px;width:560px;height:236px;border-color:#f2c230" data-a="up" data-t="7.4">
+  <div style="font-size:22px;font-weight:900;color:var(--corn)">有平台：先預測，只種前 20%</div>
+  <div class="row" style="align-items:baseline;gap:10px;margin-top:6px"><div class="big" data-a="count" data-n="8658" data-t="7.8">0</div><div class="lab">個田間小區</div></div>
+  <div class="lab" style="font-size:16px">約 481 個組合 × 18 個地點</div>
+  <div class="row" style="margin:10px 0;gap:10px"><div style="flex:1"><div class="hb y2" style="height:16px;width:0" data-a="grow" data-w="20" data-t="8"></div></div></div>
+  <div style="font-size:17px">田間小區<b class="y">減少 80%</b>；全部組合與新組合皆可先行評估</div>
+ </div>
+ <div class="box card" style="left:64px;top:372px;width:1152px;height:236px" data-a="up" data-t="11.2">
+  <div style="font-size:20px;font-weight:700">刪掉 80% 後，真正最好的前 10% 組合還留下多少？</div>
+  <div class="row" style="gap:40px;margin-top:10px;align-items:flex-start">
+   <div><div id="dotR" style="display:grid;grid-template-columns:repeat(20,14px);gap:4px"></div><div style="font-size:18px;margin-top:8px">隨機刪除：保留 <b class="s" style="font-size:24px">20%</b></div></div>
+   <div><div id="dotP" style="display:grid;grid-template-columns:repeat(20,14px);gap:4px"></div><div style="font-size:18px;margin-top:8px">依預測刪除：保留 <b class="y" style="font-size:24px">48%</b>（2.4 倍）</div></div>
+   <div style="flex:1"><div class="lab" style="font-size:16px">入選組合的平均產量預估</div><div class="big" style="font-size:48px" data-a="count" data-n="0.49" data-f="2" data-t="13">0</div><div class="lab" style="font-size:16px">t/ha，高於全部候選平均</div></div>
+  </div>
+  <div class="lab" style="font-size:13px;margin-top:6px">依新自交系產量預測準確度 r ＝ 0.45 之統計推算；實際效益須以貴公司資料回溯驗證</div>
+ </div>
+</section>
+
+<!-- 2 -->
+<section class="sc">
+ <div class="kick">輸入資料</div>
+ <h2>模型所需之四類輸入資料</h2>
+ <div class="box" style="left:64px;top:120px;width:1150px;display:grid;grid-template-columns:repeat(4,1fr);gap:18px">
+  <div class="card" data-a="up" data-t=".3" style="height:330px">
+   <div class="pill">基因型</div>
+   <div style="font-size:23px;font-weight:700;margin:10px 0 4px">品系 DNA 序列變異</div>
+   <div class="lab" style="font-size:17px">各品系於數十萬個 SNP 位點之基因型，以 0／1／2 編碼</div>
+   <svg id="dna" width="230" height="130" style="margin-top:12px"></svg>
+  </div>
+  <div class="card" data-a="up" data-t="3.6" style="height:330px">
+   <div class="pill">表型</div>
+   <div style="font-size:23px;font-weight:700;margin:10px 0 4px">田間性狀觀測</div>
+   <div class="lab" style="font-size:17px">各小區之籽粒產量、散粉期、株高、收穫含水量</div>
+   <table style="margin-top:12px;font-size:15px;color:#e8e3d4;width:100%"><tr><td style="border-color:#ffffff22;padding:4px">產量</td><td style="border-color:#ffffff22;padding:4px" class="y">11.2 t/ha</td></tr><tr><td style="border-color:#ffffff22;padding:4px">散粉期</td><td style="border-color:#ffffff22;padding:4px" class="y">62 天</td></tr><tr><td style="border-color:#ffffff22;padding:4px">株高</td><td style="border-color:#ffffff22;padding:4px" class="y">241 cm</td></tr></table>
+  </div>
+  <div class="card" data-a="up" data-t="6.6" style="height:330px">
+   <div class="pill">表型體學</div>
+   <div style="font-size:23px;font-weight:700;margin:10px 0 4px">生長季高通量觀測</div>
+   <div class="lab" style="font-size:17px">以無人機或感測器多次量測株高、植生指數，於收穫前取得生長資訊</div>
+   <svg width="230" height="120" style="margin-top:10px"><path d="M10 110 C 60 108, 90 90, 120 55 S 190 18, 222 14" class="ar" pathLength="1" style="stroke:#8fd07f" data-a="draw" data-t="7.2" data-d="1.6"/><g fill="#f2c230"><circle cx="40" cy="106" r="5"/><circle cx="95" cy="84" r="5"/><circle cx="140" cy="42" r="5"/><circle cx="200" cy="19" r="5"/></g><text x="10" y="20" fill="#c9d3c4" font-size="14">株高</text></svg>
+  </div>
+  <div class="card" data-a="up" data-t="9.6" style="height:330px">
+   <div class="pill">環境</div>
+   <div style="font-size:23px;font-weight:700;margin:10px 0 4px">試驗環境特徵</div>
+   <div class="lab" style="font-size:17px">逐日氣溫、降雨、日射量，土壤養分，播種與收穫日期</div>
+   <svg width="230" height="120" style="margin-top:10px"><circle cx="50" cy="45" r="24" fill="#f2c230"/><g stroke="#f2c230" stroke-width="4"><line x1="50" y1="6" x2="50" y2="14"/><line x1="50" y1="76" x2="50" y2="84"/><line x1="11" y1="45" x2="19" y2="45"/><line x1="81" y1="45" x2="89" y2="45"/></g><path d="M128 52 a22 22 0 0 1 42 -6 a16 16 0 0 1 22 22 h-64 a12 12 0 0 1 0 -16z" fill="#cfd8cc"/><g stroke="#7fb6e6" stroke-width="4" stroke-linecap="round"><line x1="140" y1="82" x2="134" y2="98"/><line x1="160" y1="82" x2="154" y2="98"/><line x1="180" y1="82" x2="174" y2="98"/></g><rect x="0" y="108" width="230" height="12" fill="#9a6434"/></svg>
+  </div>
+ </div>
+ <div class="box" style="left:64px;top:470px;width:1150px;height:100px" data-a="fade" data-t="11.2">
+  <svg width="1150" height="100"><g class="ar" stroke-width="3"><path d="M135 0 C135 40, 560 30, 560 70"/><path d="M425 0 C425 40, 565 30, 565 70"/><path d="M720 0 C720 40, 585 30, 585 70"/><path d="M1010 0 C1010 40, 590 30, 590 70"/></g></svg>
+  <div style="position:absolute;left:375px;top:62px;width:420px;text-align:center;background:var(--corn);color:#1b1a10;border-radius:10px;padding:6px;font-weight:900;font-size:21px">以品系編號與試驗編號建立關聯式資料庫</div>
+ </div>
+</section>
+
+<!-- 3 -->
+<section class="sc">
+ <div class="kick">資料前處理</div>
+ <h2>資料匯入與品質管制（QC）</h2>
+ <div class="box" style="left:64px;top:130px;width:1150px;display:grid;grid-template-columns:repeat(3,1fr);gap:22px">
+  <div class="card" data-a="up" data-t="2.4" style="height:400px">
+   <div class="pill">基因型</div>
+   <div class="lab" style="margin-top:14px">原始 SNP 標記</div><div class="big" style="font-size:46px" data-a="count" data-n="437214" data-t="2.6">0</div>
+   <div class="hb" style="height:14px;margin:12px 0;width:0" data-a="grow" data-w="100" data-t="2.6"></div>
+   <div style="font-size:18px;color:#d79a5f" data-a="fade" data-t="3.6">− 5,901 缺失率 &gt; 20%</div>
+   <div style="font-size:18px;color:#d79a5f" data-a="fade" data-t="4.1">− 112,408 MAF &lt; 5%</div>
+   <div class="hb y2" style="height:14px;margin:12px 0;width:0" data-a="grow" data-w="70.7" data-t="4.8"></div>
+   <div class="lab">通過 QC 之標記</div><div class="big" style="font-size:46px" data-a="count" data-n="309169" data-t="4.8">0</div>
+   <div class="lab" style="font-size:16px;margin-top:6px" data-a="fade" data-t="5.4">1,022 個親本中 1,008 個完成編號比對</div>
+  </div>
+  <div class="card" data-a="up" data-t="6" style="height:400px">
+   <div class="pill">表型</div>
+   <div class="lab" style="margin-top:14px">小區觀測紀錄</div><div class="big" style="font-size:46px" data-a="count" data-n="428300" data-t="6.2">0</div>
+   <div style="font-size:18px;color:#d79a5f;margin-top:12px" data-a="fade" data-t="6.8">− 6,109 筆離群值（|z| &gt; 4）</div>
+   <div style="font-size:18px;margin-top:14px" data-a="fade" data-t="7.4">逐一估算各試驗之廣義遺傳力（H²）</div>
+   <div id="envdots" style="display:grid;grid-template-columns:repeat(16,1fr);gap:4px;margin-top:10px"></div>
+   <div style="font-size:17px;margin-top:8px" data-a="fade" data-t="8.8"><span class="g">■</span> 產量保留 77 個試驗 <span class="s" style="margin-left:10px">■</span> 剔除 19 個</div>
+  </div>
+  <div class="card" data-a="up" data-t="10" style="height:400px">
+   <div class="pill">環境</div>
+   <div class="lab" style="margin-top:14px">氣象變數</div><div class="big" style="font-size:46px" data-a="count" data-n="16" data-t="10.2" data-d=".8">0</div>
+   <div style="font-size:18px;margin-top:8px" data-a="fade" data-t="10.6">＋ 土壤磷、鉀 ＋ 生育期環境指標</div>
+   <svg width="320" height="60" style="margin-top:6px" data-a="fade" data-t="10.8"><path class="ar" d="M150 4 v40 m-10 -10 l10 12 l10 -12"/></svg>
+   <div class="lab">環境共變量</div><div class="big" style="font-size:46px" data-a="count" data-n="784" data-t="11.2">0</div>
+   <div class="lab" style="font-size:16px;margin-top:6px" data-a="fade" data-t="11.8">涵蓋 69 個試驗環境</div>
+  </div>
+ </div>
+</section>
+
+<!-- 4 -->
+<section class="sc">
+ <div class="kick">理論基礎</div>
+ <h2>表型之組成與遺傳基礎</h2>
+ <div class="box row" style="left:64px;top:118px;gap:12px;font-size:26px;font-weight:900">
+  <span class="pill" style="font-size:24px" data-a="pop" data-t=".4">表現型 P</span><span data-a="fade" data-t=".8">＝</span>
+  <span class="pill" style="font-size:24px;background:#4f9d4740;color:#bfe8b4" data-a="pop" data-t="1">基因型 G</span><span data-a="fade" data-t="1.3">＋</span>
+  <span class="pill" style="font-size:24px;background:#9a643440;color:#f0c08f" data-a="pop" data-t="1.6">環境 E</span><span data-a="fade" data-t="1.9">＋</span>
+  <span class="pill" style="font-size:24px;background:#ffffff1c;color:#fff" data-a="pop" data-t="2.2">G × E</span>
+ </div>
+ <div class="box card" style="left:64px;top:190px;width:780px;height:400px" data-a="fade" data-t="4">
+  <div style="font-size:20px;font-weight:700">全基因體關聯分析（GWAS）：散粉期</div>
+  <div class="lab" style="font-size:15px">每點為一顯著關聯區段；縱軸為 −log₁₀P，橫軸為玉米 10 條染色體</div>
+  <svg id="man" width="740" height="310"></svg>
+ </div>
+ <div class="box" style="left:880px;top:190px;width:336px">
+  <div class="card" data-a="up" data-t="7.6">
+   <div class="lab" style="font-size:16px">最顯著訊號：第 8 號染色體</div>
+   <div style="font-size:30px;font-weight:900;color:var(--corn)">ZmRap2.7／Vgt1</div>
+   <div style="font-size:17px">已知開花調控基因，P ＝ 3 × 10⁻¹⁴</div>
+  </div>
+  <div class="card" style="margin-top:16px" data-a="up" data-t="10.4">
+   <div class="lab" style="font-size:16px;margin-bottom:8px">SNP 遺傳力（標記可解釋之變異比例）</div>
+   <div class="row" style="font-size:17px"><span style="width:60px">株高</span><div style="flex:1"><div class="hb" style="height:22px;width:0" data-a="grow" data-w="87" data-t="10.6"></div></div><b style="width:44px">87%</b></div>
+   <div class="row" style="font-size:17px;margin-top:6px"><span style="width:60px">散粉期</span><div style="flex:1"><div class="hb" style="height:22px;width:0" data-a="grow" data-w="82" data-t="10.8"></div></div><b style="width:44px">82%</b></div>
+   <div class="row" style="font-size:17px;margin-top:6px"><span style="width:60px">產量</span><div style="flex:1"><div class="hb y2" style="height:22px;width:0" data-a="grow" data-w="62" data-t="11"></div></div><b style="width:44px">62%</b></div>
+  </div>
+ </div>
+</section>
+
+<!-- 5 -->
+<section class="sc">
+ <div class="kick">模型建立</div>
+ <h2>基因組預測：估算未試驗品系之表現</h2>
+ <div class="box" style="left:64px;top:120px;width:1150px;height:230px">
+  <div class="card" style="position:absolute;left:0;top:0;width:360px;height:236px" data-a="left" data-t=".4">
+   <div style="font-size:19px;font-weight:700;margin-bottom:8px">訓練族群（具田間資料）</div>
+   <div id="trainrows"></div>
+  </div>
+  <div style="position:absolute;left:380px;top:40px;width:380px;text-align:center" data-a="pop" data-t="2">
+   <svg width="380" height="40"><path class="ar" d="M0 20 H360 m-12 -10 l12 10 l-12 10"/></svg>
+   <div style="background:var(--corn);color:#1b1a10;border-radius:12px;padding:14px;font-weight:900;font-size:22px">估計全基因體標記效應</div>
+   <div class="lab" style="font-size:15px;margin-top:6px">GBLUP · RKHS · LightGBM</div>
+  </div>
+  <div class="card" style="position:absolute;left:810px;top:0;width:340px;height:236px;border-color:#f2c230" data-a="up" data-t="4.6">
+   <div style="font-size:19px;font-weight:700;margin-bottom:8px">預測族群（僅具基因型）</div>
+   <div id="newrows"></div>
+  </div>
+ </div>
+ <div class="box card" style="left:64px;top:372px;width:1150px;height:240px" data-a="up" data-t="8.4">
+  <div class="row" style="justify-content:space-between"><div style="font-size:19px;font-weight:700">預測準確度：以未參與訓練之新自交系驗證（Pearson r）</div></div>
+  <div id="acc" style="margin-top:12px"></div>
+ </div>
+</section>
+
+<!-- 6 -->
+<section class="sc">
+ <div class="kick">環境效應</div>
+ <h2>基因型×環境交互作用：組合排序隨環境改變</h2>
+ <div class="box card" style="left:64px;top:120px;width:560px;height:470px" data-a="fade" data-t=".3">
+  <div style="font-size:19px;font-weight:700">三個雜交組合於 6 個 2021 年試驗地點之預測產量</div>
+  <div class="lab" style="font-size:15px">相對於各地點平均值之差（t/ha）</div>
+  <svg id="rn" width="520" height="380"></svg>
+ </div>
+ <div class="box card" style="left:650px;top:120px;width:566px;height:470px" data-a="fade" data-t="4.2">
+  <div style="font-size:19px;font-weight:700">逐步納入資訊後之預測準確度</div>
+  <div class="lab" style="font-size:15px">新自交系 × 已試驗環境；環境內 Pearson r</div>
+  <div id="gxe" style="margin-top:14px"></div>
+  <div style="margin-top:14px;font-size:17px" data-a="fade" data-t="10.5">向前驗證（2018–2020 → 2021 新環境）：<b class="y" style="font-size:22px">0.40</b></div>
+  <div class="lab" style="font-size:14px;margin-top:4px" data-a="fade" data-t="10.8">本示範以季中株高、開花期作為表型體學之替代變數</div>
+ </div>
+</section>
+
+<!-- 7 -->
+<section class="sc">
+ <div class="kick">模擬試驗</div>
+ <h2>虛擬田間試驗：預測全部組合於全部目標環境之表現</h2>
+ <div class="box" style="left:64px;top:122px;width:470px;height:470px">
+  <div class="row" style="font-size:14px;color:#c9d3c4;gap:0;margin-left:70px"><span id="envlab" style="display:flex;width:360px"></span></div>
+  <div style="position:relative;margin-left:70px;margin-top:4px;width:360px;height:420px;background:#ffffff0a;border-radius:4px;overflow:hidden">
+   <img id="heat" alt="" style="width:360px;height:420px;display:block;image-rendering:pixelated;clip-path:inset(0 0 100% 0)">
+  </div>
+  <div style="position:absolute;left:0;top:24px;width:64px;font-size:14px;color:#c9d3c4;text-align:right">預測高產</div>
+  <div style="position:absolute;left:0;top:420px;width:64px;font-size:14px;color:#c9d3c4;text-align:right">預測低產</div>
+ </div>
+ <div class="box" style="left:580px;top:130px;width:636px">
+  <div class="row" style="gap:16px">
+   <div class="card" style="flex:1"><div class="big" data-a="count" data-n="2404" data-t=".6">0</div><div class="lab">雜交組合</div></div>
+   <div style="font-size:40px;color:#c9d3c4">×</div>
+   <div class="card" style="flex:1"><div class="big" data-a="count" data-n="18" data-t=".9" data-d=".8">0</div><div class="lab">2021 年目標環境</div></div>
+  </div>
+  <div class="card" style="margin-top:16px" data-a="up" data-t="4.4">
+   <div class="big" style="font-size:72px" data-a="count" data-n="43272" data-t="4.6" data-d="2.4">0</div><div class="lab">個虛擬試驗小區（組合 × 環境）</div>
+  </div>
+  <div class="row" style="margin-top:16px;font-size:17px;gap:18px" data-a="fade" data-t="6">
+   <span><span style="display:inline-block;width:18px;height:18px;background:#2f7d32;vertical-align:-3px;border-radius:3px"></span> 高於地點平均</span>
+   <span><span style="display:inline-block;width:18px;height:18px;background:#966234;vertical-align:-3px;border-radius:3px"></span> 低於地點平均</span>
+  </div>
+  <div class="card" style="margin-top:16px;border-color:#f2c230" data-a="up" data-t="8.6">
+   <div style="font-size:19px">未配製之自交系 × 測交種組合亦可預測：</div>
+   <div style="font-size:20px;margin-top:6px">共評估 <b class="y">2,300</b> 個組合，其中 <b class="y">24</b> 個從未進行田間試驗</div>
+  </div>
+ </div>
+</section>
+
+<!-- 8 -->
+<section class="sc">
+ <div class="kick">結果輸出</div>
+ <h2>候選組合與親本排序</h2>
+ <div class="box" style="left:64px;top:112px;width:1150px" data-a="fade" data-t=".3"><span class="pill">排除散粉期過晚之品系：995 → 971</span><span class="pill" style="margin-left:10px">依產量、含水量與跨環境穩定性綜合排序</span></div>
+ <div class="box" style="left:64px;top:162px;width:1150px;display:grid;grid-template-columns:repeat(3,1fr);gap:18px">
+  <div class="card" style="height:420px" data-a="up" data-t="1.2"><div style="font-size:20px;font-weight:900">推薦雜交組合</div><div class="lab" style="font-size:15px;margin-bottom:8px">18 個環境平均，相對地點平均之產量差（t/ha）</div><div id="r1"></div></div>
+  <div class="card" style="height:420px" data-a="up" data-t="4.6"><div style="font-size:20px;font-weight:900">推薦親本自交系</div><div class="lab" style="font-size:15px;margin-bottom:8px">綜合選拔指數</div><div id="r2"></div></div>
+  <div class="card" style="height:420px;border-color:#f2c230" data-a="up" data-t="8.2"><div style="font-size:20px;font-weight:900">建議優先配製之新組合</div><div class="lab" style="font-size:15px;margin-bottom:8px">預測籽粒產量（t/ha）</div><div id="r3"></div></div>
+ </div>
+</section>
+
+<!-- 9 -->
+<section class="sc">
+ <div class="kick">環境別推薦</div>
+ <h2>各目標環境之最適基因型組合</h2>
+ <div class="box" id="best" style="left:64px;top:122px;width:1150px;display:grid;grid-template-columns:repeat(4,1fr);gap:16px"></div>
+</section>
+
+<!-- 10 -->
+<section class="sc">
+ <div class="kick">導入流程</div>
+ <h2>標準化輸入資料，產出候選組合排序</h2>
+ <div class="box" id="flow" style="left:64px;top:150px;width:1150px;display:grid;grid-template-columns:repeat(7,1fr);gap:8px"></div>
+ <div class="box card" style="left:64px;top:400px;width:1150px;font-size:21px" data-a="up" data-t="6">
+  建議導入步驟：以貴公司過去 3–5 年之試驗資料進行<b class="y">回溯驗證</b>，比較預測值與實際田間觀測值，確認準確度後再應用於新育種季。
+ </div>
+</section>
+
+<div id="sub"></div>
+</div></div>
+
+<div class="ctrl">
+ <button id="play" aria-label="播放或暫停">暫停</button>
+ <button id="restart" class="ghost">從頭播放</button>
+ <button id="fs" class="ghost">全螢幕</button>
+ <div id="bar" role="slider" aria-label="播放進度" tabindex="0"><div><span></span></div></div>
+ <span id="clock">0:00</span>
+</div>
+<div id="chap" class="scroll"></div>
+</div>
+<aside id="ex" aria-live="polite"><div class="eh"><span id="exn">第 1 段／共 10 段</span><span><button id="exp">上一段</button> <button id="exx">下一段</button></span></div><h2 id="ext"></h2><div id="exb"></div></aside>
+</div>
+</div>
+</section>
+
+<section class="band sec" id="calc">
+<div class="wrap">
+<p id="lede">上方動畫（約 2 分半）依序說明平台效益、資料匯入、品質管制、全基因體關聯分析、基因組預測、基因型×環境建模、虛擬田間試驗與候選組合排序；右側（窄螢幕為下方）同步提供逐段說明與名詞解釋。所有數值均來自以美國 G2F 玉米公開資料實際執行之原型分析。</p>
+<h2>平台效益試算：輸入貴公司的數字</h2>
+<p class="intro">預設值為本示範的實際規模。調整「送田間驗證的比例」，即可看到田間小區能省多少，以及真正最好的組合能保留多少。</p>
+<div class="cg">
+<div>
+ <div class="fld"><label for="cN">候選組合數</label><input id="cN" type="number" min="10" step="1" value="2404" inputmode="numeric"></div>
+ <div class="fld"><label for="cE">試驗地點數</label><input id="cE" type="number" min="1" step="1" value="18" inputmode="numeric"></div>
+ <div class="fld"><label for="cK">送田間驗證的比例：<span id="cKv">20%</span></label><input id="cK" type="range" min="5" max="100" step="5" value="20"></div>
+ <div class="fld"><label for="cT">目標性狀（決定預測準確度）</label><select id="cT"><option value="0.45">產量（r ＝ 0.45）</option><option value="0.63">散粉期（r ＝ 0.63）</option><option value="0.71">株高（r ＝ 0.71）</option></select></div>
+ <div class="fld"><label for="cC">每個田間小區成本（選填，任意幣別）</label><input id="cC" type="number" min="0" step="1" placeholder="例如 3000" inputmode="decimal"><small>留空則只顯示小區數</small></div>
+</div>
+<div>
+ <div class="cmp">
+  <div class="no"><span>沒有平台：全部實地種植</span><b id="oNo">0</b><span id="oNoC">個田間小區</span></div>
+  <div class="yes"><span>有平台：只種預測前段</span><b id="oYes">0</b><span id="oYesC">個田間小區</span></div>
+ </div>
+ <dl class="kv">
+  <dt>田間小區減少</dt><dd id="oSave"></dd>
+  <dt>真正前 10% 的好組合保留比例（依預測篩選）</dt><dd id="oCap"></dd>
+  <dt>同樣比例若隨機篩選</dt><dd id="oRnd"></dd>
+  <dt id="oGl">入選組合平均產量預估高於全部候選</dt><dd id="oGain"></dd>
+ </dl>
+ <p style="color:var(--mut);font-size:14px;margin-top:14px">計算方式：依本示範之預測準確度 r，假設預測值與真實表現呈雙變量常態分布推算（統計理論值）；產量提升以示範資料同測交種內產量標準差 0.77 t/ha 換算。實際效益須以貴公司歷史資料回溯驗證。</p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band sec" id="tpl">
+<div class="wrap">
+<h2>輸入模板：依下列資料表整理後即可匯入模型</h2>
+<p class="intro">每張表用同一組代號串起來：<code>germplasm_id</code>（品系）、<code>study_id</code>（試驗場次＝地點×年份）、<code>plot_id</code>（小區）。CSV 或 Excel 皆可，標題列照下表命名；檔名與單位可協商，代號必須一致。</p>
+<div id="steps"></div>
+<div class="tpl" id="tables"></div>
+</div>
+</section>
+
+<section class="band sec" id="outp" style="background:light-dark(#ebe4d3,#0c130f)">
+<div class="wrap">
+<h2>輸出報告：每一育種季提供之分析結果</h2>
+<p class="intro">原型實際產出的檔案在專案資料夾 <code>digital-breeding-prototype/results/</code>，括號內是對應檔名。</p>
+<div class="out" id="outs"></div>
+</div>
+</section>
+
+<section class="band sec">
+<div class="wrap">
+<h2>方法限制</h2>
+<ul class="note">
+<li>新自交系之產量預測準確度約 r ＝ 0.42–0.47，足以排除明顯劣勢組合並縮減田間試驗規模，但尚不能取代田間驗證；散粉期與株高之預測準確度較高（r ＝ 0.63–0.71）。</li>
+<li>本原型使用美國 G2F 玉米公開資料，未包含無人機影像；表型體學之效益係以季中株高、開花期作為替代變數估算。</li>
+<li>應用於其他作物或試驗資料時須重新驗證準確度，建議先進行回溯驗證；訓練族群之品系數與試驗環境數越多，預測越穩定。</li>
+</ul>
+<footer style="margin-top:24px">資料來源：Genomes to Fields（G2F）公開玉米資料 2018–2021、CyVerse 43.7 萬 SNP 自交系基因型、NASA POWER 氣象。分析程式在 <code>digital-breeding-prototype/src/</code>。</footer>
+</div>
+</section>
+
+<script>
+{
+const D=__DATA__;
+const HEAT="data:image/png;base64,__HEAT__";
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const ease=p=>1-(1-p)**3;
+const fmt=(v,f=0)=>v.toLocaleString('en-US',{minimumFractionDigits:f,maximumFractionDigits:f});
+const ST={TX:'德州',NE:'內布拉斯加',IA:'愛荷華',MI:'密西根',NY:'紐約',WI:'威斯康辛',SC:'南卡羅來納',GA:'喬治亞',DE:'德拉瓦',IN:'印第安納'};
+
+/* scene timing and subtitles */
+const S=[
+ {n:'研究背景',d:11,s:[[0,'育種成本主要來自田間試驗：每一雜交組合皆須經至少一個生長季之田間評估。'],[4.2,'數位育種以統計遺傳模型預測組合表現，僅將預測排序較高者送入田間驗證，以縮減試驗規模。'],[7.6,'本示範使用美國 Genomes to Fields（G2F）玉米公開資料，畫面所示數值均為實際分析結果。']]},
+ {n:'平台效益',d:16,s:[[0,'假設要從 2,404 個雜交組合中，找出在 18 個地點表現最好的品種。'],[3.4,'沒有平台：每個組合都要實地種植，共 43,272 個小區，且須等到收穫才知道結果。'],[7.4,'有平台：先由模型預測全部組合，只將前 20% 送入田間，田間小區減少 80%。'],[11.2,'依預測篩選可保留約一半的真正頂尖組合，是隨機篩選的 2.4 倍；入選組合平均產量預估高 0.49 t/ha。']]},
+ {n:'輸入資料',d:14,s:[[0,'模型需要四類資料。第一類為基因型：各品系於全基因體數十萬個 SNP 位點之基因型。'],[3.4,'第二類為表型：田間試驗所量測之性狀，如籽粒產量、散粉期、株高與收穫含水量。'],[6.4,'第三類為表型體學資料：以無人機或感測器於生長季中多次量測之株高、植生指數等。'],[9.4,'第四類為環境資料：各試驗之氣象、土壤與栽培管理資訊。四類資料以品系編號與試驗編號相互連結。']]},
+ {n:'品質管制',d:13.5,s:[[0,'資料匯入後，系統統一格式、比對編號，並自動執行品質管制。'],[2.4,'基因型：43.7 萬個 SNP 中，剔除缺失率過高及次要等位基因頻率低於 5% 者，保留 30.9 萬個。'],[6,'表型：剔除離群值並逐一估算各試驗之廣義遺傳力；遺傳力過低之試驗不納入模型。'],[10,'環境：將逐日氣象、土壤與生育期資訊彙整為 784 個環境共變量。']]},
+ {n:'理論基礎',d:14,s:[[0,'表型可分解為基因型效應、環境效應及兩者之交互作用（G×E）。'],[3.8,'全基因體關聯分析（GWAS）逐一檢定各 SNP 與性狀之關聯，以定位影響性狀之基因組區段。'],[7.4,'散粉期最顯著之關聯訊號位於已知開花基因 ZmRap2.7／Vgt1 附近，驗證流程可偵測真實基因。'],[10.4,'SNP 標記可解釋散粉期與株高八成以上、產量約六成之變異，此為以基因型預測表型之依據。']]},
+ {n:'基因組預測',d:14,s:[[0,'以具田間資料之訓練族群，同時估計全基因體標記對性狀之效應。'],[4.4,'新育成品系僅需進行基因型分析，即可估算其基因組育種值，無須先行田間試驗。'],[8.4,'以未參與訓練之新自交系驗證：產量預測準確度 r ＝ 0.42–0.47；僅以測交種平均預測則無預測力。']]},
+ {n:'基因型×環境',d:14,s:[[0,'同一雜交組合於不同環境之表現不同，且組合間排序會交換，此即基因型×環境交互作用。'],[4.2,'模型同時納入基因型與 784 個環境共變量；每增加一類資訊，預測準確度隨之提升。'],[8.2,'納入季中表型體學資料後，環境內準確度由 0.25 提升至 0.42；向前預測 2021 年新環境為 0.40。']]},
+ {n:'虛擬試驗',d:13,s:[[0,'模型對 2,404 個雜交組合於 18 個 2021 年目標環境逐一預測產量。'],[4.4,'相當於 43,272 個虛擬試驗小區。綠色表示預測產量高於該地點平均，褐色表示低於平均。'],[8.4,'尚未配製之自交系 × 測交種組合亦可預測，於田間試驗前評估其配製價值。']]},
+ {n:'候選排序',d:13,s:[[0,'輸出排序前，先排除散粉期過晚、不適合目標地區之品系。'],[1.2,'雜交組合排序第一為 W10004_0014 × PHP02，18 個環境平均較地點平均高 1.68 t/ha。'],[4.6,'親本自交系依綜合選拔指數排序，列出最具育種價值之自交系。'],[8.2,'未配製組合中預測產量最高者，建議於下一育種季優先配製並進行田間驗證。']]},
+ {n:'環境別推薦',d:12,s:[[0,'依各目標環境分別排序，即可得知該環境中預測表現最佳之基因型組合。'],[4.4,'例如德州 TXH1 之最適組合為 W10004_0014 × PHK76，預測產量較地點平均高 3.22 t/ha。'],[8.4,'各環境之最適組合不同，故推薦結果須同時考量基因型與環境。']]},
+ {n:'導入流程',d:12,s:[[0,'種苗公司依模板提供四類資料後，匯入、品質管制、建模、模擬與排序均由平台自動執行。'],[6,'同一流程可應用於其他作物；建議先以歷史試驗資料進行回溯驗證，確認預測準確度。']]}
+];
+const EX=[
+{p:['育種的目標，是從大量候選組合中找出表現最好的品種。傳統做法是把每一個新的雜交組合實際種到田裡，等收穫後量測產量、開花期等性狀；而且必須在不同地點、不同年度重複種植，結果才可靠。這需要大量土地、人力與數年時間。','數位育種的做法，是先把過去累積的田間與 DNA 資料交給統計模型，由模型預測每個組合種下去的表現，再只挑預測最好的少數組合實際下田驗證。田間試驗並沒有取消，而是集中在最值得驗證的組合上。','畫面下方四個數字是本示範的資料規模，全部來自美國 Genomes to Fields（G2F）計畫公開的玉米試驗（2018–2021 年）。'],
+ t:[['雜交組合（hybrid）','由兩個親本自交系雜交產生的後代。玉米商業品種多為雜交種。'],['自交系（inbred line）','經多代自交、遺傳組成高度一致的親本品系。'],['試驗環境','一個地點的一個年度稱為一個環境，例如「德州 2021」。'],['多環境試驗（MET）','同一批品種在多個地點、多個年度重複種植，以評估表現是否穩定。']]},
+{p:['這一段用本示範的實際數字，比較「沒有平台」與「有平台」兩種做法。','情境：手上有 2,404 個雜交組合，想知道哪些在 18 個地點表現最好。沒有平台時，唯一的方法是全部種下去：每個組合在每個地點各種一個小區，就是 43,272 個小區，而且要等到收穫才知道結果。其中 24 個組合連種子都還沒有，必須先花一季配製。','有平台時，先由模型預測全部 43,272 個「組合 × 地點」的表現，只把預測前 20%（約 481 個組合）送去田間驗證，小區數降到 8,658 個，少了 80%。','一定有人問：刪掉 80%，會不會把好組合也刪掉？會，預測並不完美。但比較看看：如果隨便刪掉 80%，真正最好的前 10% 組合只會剩下 20%；依預測來刪，約可保留 48%，是隨機的 2.4 倍。被留下來的組合，平均產量預估比全部候選的平均高約 0.49 公噸／公頃。','如果願意多種一些，例如保留前 50%，小區減半，真正頂尖組合約可保留 81%。保留多少，由育種人依預算決定；本頁下方的試算器可以輸入貴公司自己的數字。','這些效益是依本示範的產量預測準確度（r ＝ 0.45）用統計公式推算的，不同作物、不同公司的資料會不同，所以建議先用歷史資料回溯驗證。'],
+ t:[['田間小區','試驗田中種植一個品種的一小塊地，是田間試驗的基本單位，也是主要成本來源。'],['前 10% 組合','若把所有組合實際種下去，產量排在最前面十分之一的組合，也就是育種人真正想找到的。'],['隨機篩選','不看任何資料、隨便挑；用來對照預測篩選是否真的有用。'],['預測準確度 r','預測值和實際值的一致程度；0 等於亂猜，1 等於完全準確。']]},
+{p:['模型需要四類資料，每一類回答一個問題：','基因型回答「這個品系的 DNA 組成為何」。DNA 上某些位置在不同品系間只差一個鹼基，稱為 SNP。對每個位置記錄品系帶有 0、1 或 2 個特定版本，就形成一張數字矩陣。','表型回答「種下去之後表現如何」，也就是田間實際量測的產量、散粉期、株高等。這是模型學習時的「正確答案」。','表型體學回答「生長過程中發生了什麼」，以無人機或感測器在收穫前多次量測，可提早看到植株生長差異。','環境回答「在什麼條件下種植」，包括氣溫、降雨、日射量與土壤。平台預設串接全球氣象資料庫，公司若有自購氣象資料亦可使用。','四類資料靠兩個編號串在一起：品系編號（種的是哪個品系）與試驗編號（在哪個地點、哪一年）。'],
+ t:[['SNP（單核苷酸多型性）','DNA 序列上單一鹼基的差異，是最常用的分子標記。'],['0／1／2 編碼','玉米每個位點有兩份 DNA。0＝兩份皆為參考版本，2＝兩份皆為另一版本，1＝各一份。'],['表型（phenotype）','可觀察、可量測的性狀表現。'],['表型體學（phenomics）','以影像或感測器大量、自動化量測表型的技術。']]},
+{p:['原始資料必然含有錯誤與雜訊，若直接建模會誤導結果，因此第一步是自動檢查與清理，稱為品質管制（QC）。','基因型：若某個 SNP 在太多品系中沒有測到（缺失率超過 20%），或其中一個版本極少出現（次要等位基因頻率低於 5%），此標記提供的資訊不可靠或太少，予以移除。43.7 萬個標記經清理後保留 30.9 萬個。','表型：偏離平均超過 4 個標準差的紀錄視為離群值並移除。接著估算每個試驗的遺傳力；遺傳力過低代表該試驗田間誤差過大，品系間的真實差異被雜訊掩蓋，因此不納入模型。產量資料的 96 個試驗中保留 77 個。','環境：16 種逐日氣象變數，加上土壤與生育期資訊，整理成 784 個描述各試驗環境的數值，稱為環境共變量。'],
+ t:[['缺失率','某標記在多少比例的樣本中沒有成功測得基因型。'],['次要等位基因頻率（MAF）','一個位點上較少見版本的出現比例。'],['廣義遺傳力（H²）','性狀差異中可歸因於遺傳的比例，介於 0 到 1。越高代表性狀越受基因控制、試驗越可信。'],['環境共變量','以數值描述環境條件的變數，例如開花期間平均溫度、生長季總降雨量。']]},
+{p:['作物最後的表現（表型）由三部分決定：基因型的效應、環境的效應，以及「特定基因型在特定環境下」的額外反應，即基因型×環境交互作用（G×E）。只要基因型能解釋相當比例的差異，就可以用 DNA 預測表現。','全基因體關聯分析（GWAS）逐一檢定每個 SNP：帶有某個版本的品系，是否顯著地較早或較晚開花。圖中每個點代表一個有關聯的 DNA 區段，位置越高表示關聯越顯著。','散粉期最顯著的訊號位於第 8 號染色體，緊鄰文獻已知的玉米開花基因 ZmRap2.7／Vgt1。分析找回已知基因，代表流程可信，稱為陽性對照驗證。','右下方的比例稱為 SNP 遺傳力，指全部標記合計可解釋多少性狀變異：株高 87%、散粉期 82%、產量 62%。'],
+ t:[['GWAS','Genome-Wide Association Study，全基因體關聯分析。'],['−log₁₀P','P 值取對數後再取負值。5 代表 P ＝ 0.00001；數值越大，關聯越顯著。'],['染色體','DNA 在細胞內的載體；玉米有 10 對染色體。'],['SNP 遺傳力','以全部標記估計的遺傳力，代表 DNA 資訊對性狀的解釋能力。']]},
+{p:['GWAS 找的是少數效應大的基因，但產量等複雜性狀由成千上萬個小效應基因共同決定。基因組預測不挑選個別基因，而是同時估計全部標記的效應。','做法分兩步：先以已經種過、具田間資料的品系（訓練族群）讓模型學習 DNA 組成與表現之間的關係；再把只有 DNA 資料的新品系（預測族群）輸入模型，計算預測值。','準確度的看法：拿模型從未見過的新自交系來預測，再與其實際田間結果比對，計算相關係數 r。r ＝ 1 代表完全一致，r ＝ 0 代表毫無預測力。產量 r 約 0.42–0.47，株高達 0.71。對照方法「僅用測交種平均」r 為 −0.11，等於沒有預測力。','r ≈ 0.45 的實際意義：無法精確指出每個品系的產量，但能有效先排除較差的品系，讓田間試驗集中在較具潛力者。'],
+ t:[['訓練族群／預測族群','前者用來建立模型，具 DNA 與田間資料；後者只有 DNA，是要被預測的對象。'],['BLUE（最佳線性無偏估計）','扣除地點、重複等試驗因素後，對每個品系表現的校正平均值。'],['GBLUP','以品系間 DNA 相似度（親緣關係）推估育種值的線性混合模型，業界最常用。'],['RKHS','核函數迴歸，可捕捉標記間的非線性關係。'],['LightGBM','機器學習的梯度提升決策樹方法。'],['GEBV（基因組估計育種值）','由 DNA 預測出的品系遺傳價值。'],['預測準確度（Pearson r）','預測值與觀測值的相關係數，介於 −1 到 1。']]},
+{p:['左圖三條線代表三個雜交組合在 6 個地點的預測產量。線條交叉代表排序改變：黃色組合在內布拉斯加（NEH3）最高，到密西根（MIH1）與紐約（NYH2）卻落後。這就是基因型×環境交互作用，也說明為何單一品種無法適合所有地區。','右圖顯示模型逐步納入資訊後，預測「同一地點內各組合高低」的準確度：基準模型 0.12 → 加入基因型 0.20 → 加入 G×E 交互作用 0.25 → 加入季中觀測 0.38 → 以 LightGBM 整合全部資訊 0.42。','最下方的「向前驗證」最接近實際使用情境：僅用 2018–2020 年資料建模，預測從未見過的 2021 年各地點，準確度仍有 0.40。','本示範資料沒有無人機影像，故以季中量測的株高與開花期作為表型體學的替代變數。'],
+ t:[['基因型×環境交互作用（G×E）','同一基因型在不同環境的反應不一致，導致排序改變。'],['環境內準確度','只在同一地點內比較預測與實際的高低順序，排除地點間差異的干擾。'],['向前驗證','以過去年度資料預測未來年度，模擬實際育種決策情境。'],['輔助性狀','收穫前即可量測、且與產量相關的性狀，用來提高預測準確度。']]},
+{p:['模型建立後，即可對「任一組合 × 任一地點」進行預測。此處對 2,404 個雜交組合在 2021 年 18 個試驗地點逐一預測，共 43,272 個預測值，等同在電腦上完成一次大規模多環境試驗。','左側熱圖每一橫列是一個組合（由上而下依平均預測產量排序），每一直欄是一個地點。綠色表示預測產量高於該地點平均，褐色表示低於平均。上方組合在多數地點皆為綠色，代表廣適性佳；部分組合只在少數地點突出，代表特定適應性。','模型也能預測從未實際配製的組合：只要兩個親本都有基因型資料，就能合成雜交種的基因型並預測表現，這是傳統田間試驗做不到的。'],
+ t:[['熱圖（heatmap）','以顏色深淺表示數值大小的矩陣圖。'],['廣適性／特定適應性','前者指在多數環境都表現良好；後者指僅在特定環境表現突出。'],['測交種（tester）','與待測自交系雜交、用來評估其配合力的標準親本。']]},
+{p:['模擬結果轉換為育種人員可直接使用的三份名單。','第一步為硬性篩選：散粉期過晚的品系在目標地區可能來不及成熟，先予排除（995 個自交系中保留 971 個）。','推薦雜交組合：依 18 個環境的平均預測產量、最差環境表現、跨環境穩定性與收穫含水量綜合排序。第一名 W10004_0014 × PHP02 平均較各地點平均高 1.68 公噸／公頃。','推薦親本自交系：依綜合選拔指數排序，代表此自交系作為親本時對產量、含水量等性狀的平均貢獻，用於決定保留哪些親本繼續育種。','建議優先配製之新組合：尚未實際雜交、但預測產量最高者，建議下一育種季優先配製並進入田間試驗。','名單上的組合仍需田間驗證；排序的價值在於決定「先驗證哪些」。'],
+ t:[['綜合選拔指數','把多個性狀依育種目標加權合成的一個分數。'],['收穫含水量','收穫時籽粒的水分百分比。越低越容易乾燥，儲運成本越低。'],['t/ha','每公頃公噸數，產量單位。'],['跨環境穩定性','一個組合在不同地點間表現的變動程度，越小越穩定。']]},
+{p:['前一段是跨地點的平均排序；本段改為逐一地點排序，直接回答「在這個地點，種植哪個基因型組合預測表現最佳」。','每張卡片代表一個試驗地點，顯示該地點預測產量最高的組合，以及較該地點平均多出的產量。例如德州 TXH1 的最適組合為 W10004_0014 × PHK76，預測高出 3.22 公噸／公頃。','各地點的最適組合不同，再次說明 G×E 的重要性。實際應用時，公司提供自己的試驗地點與栽培條件，系統對全部候選組合進行全面篩選，輸出各地點的最適組合。'],
+ t:[['試驗代號','例如 TXH1：TX 為德州，H 為雜交種試驗，1 為該州第 1 個地點。'],['最適組合','在指定環境中預測表現最佳的基因型組合。']]},
+{p:['整體流程歸納為：公司提供四類資料（綠色方塊），平台自動完成匯入、品質管制、GWAS、基因組預測、G×E 建模與虛擬試驗，最後輸出各環境的候選組合排序（黃色方塊）。','各類資料的欄位規格，請見本頁下方「輸入模板」，必填與選填欄位均已標示。','建議導入的第一步是回溯驗證：以公司過去 3–5 年已有結果的試驗資料，先隱藏最後一年的結果，讓模型預測後再與實際結果比對。如此不增加任何田間成本，即可確認模型在貴公司作物與地區的準確度。','同一流程可套用至其他作物，只需更換該作物的基因型、表型與環境資料。'],
+ t:[['回溯驗證','以已知結果的歷史資料檢驗模型準確度。'],['模板','規定欄位名稱、格式與單位的標準資料表，確保資料可直接匯入。']]}
+];
+const TOT=S.reduce((a,b)=>a+b.d,0);
+const starts=S.map((_,i)=>S.slice(0,i).reduce((a,b)=>a+b.d,0));
+const showEx=i=>{$("#exn").textContent=`第 ${i+1} 段／共 ${S.length} 段`;$("#ext").textContent=S[i].n;$("#exb").innerHTML=EX[i].p.map(x=>`<p>${x}</p>`).join("")+`<h3>名詞解釋</h3><dl>${EX[i].t.map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>`;$("#ex").scrollTop=0};
+
+const scs=$$('#stage .sc');
+
+/* build generated pieces */
+const dna=$('#dna');let h='';
+for(let r=0;r<6;r++)for(let c=0;c<14;c++){const v=Math.floor(Math.abs(Math.sin(r*12.9898+c*78.233)*43758.5))%3;h+=`<rect x="${c*16.4}" y="${r*20}" width="14" height="17" rx="2" fill="${['#2d5b45','#8fd07f','#f2c230'][v]}" data-a="fade" data-t="${(.6+c*.05+r*.08).toFixed(2)}" data-d=".3"/><text x="${c*16.4+7}" y="${r*20+13}" font-size="11" text-anchor="middle" fill="#0b211a">${v}</text>`}
+dna.innerHTML=h;
+
+$('#envdots').innerHTML=Array.from({length:96},(_,i)=>`<i style="display:block;height:16px;border-radius:3px;background:${(i*37)%96<19?'#9a6434':'#4f9d47'}" data-a="pop" data-t="${(7.6+i*.012).toFixed(3)}" data-d=".3"></i>`).join('');
+
+/* manhattan */
+{const L=[308,243,238,250,226,181,185,182,163,152],off=[];let a=0;for(const l of L){off.push(a);a+=l}
+const W=740,H=310,pl=36,pb=28,mx=14;const X=(c,p)=>pl+(off[c-1]+p)/a*(W-pl-6),Y=v=>H-pb-(v/mx)*(H-pb-12);
+let s=`<line x1="${pl}" y1="${Y(0)}" x2="${W}" y2="${Y(0)}" stroke="#ffffff40"/>`;
+for(const t of [0,5,10])s+=`<text x="${pl-8}" y="${Y(t)+5}" fill="#c9d3c4" font-size="13" text-anchor="end">${t}</text>`;
+s+=`<text x="10" y="${Y(7)}" fill="#c9d3c4" font-size="13" transform="rotate(-90 10 ${Y(7)})" text-anchor="middle">−log₁₀ P</text>`;
+L.forEach((l,i)=>s+=`<text x="${X(i+1,l/2)}" y="${H-6}" fill="#c9d3c4" font-size="13" text-anchor="middle">${i+1}</text>`);
+s+=`<line x1="${pl}" y1="${Y(5)}" x2="${W}" y2="${Y(5)}" stroke="#f2c23088" stroke-dasharray="6 6"/>`;
+for(const [c,p,v] of D.gwas){const x=X(c,p);s+=`<circle cx="${x.toFixed(1)}" cy="${Y(v).toFixed(1)}" r="${v>10?8:5}" fill="${v>10?'#f2c230':c%2?'#8fd07f':'#4f9d47'}" data-a="pop" data-t="${(4.4+x/W*2.6).toFixed(2)}" data-d=".3"/>`}
+const top=D.gwas.reduce((m,g)=>g[2]>m[2]?g:m);
+s+=`<g data-a="fade" data-t="7.4"><line x1="${X(top[0],top[1])}" y1="${Y(top[2])+10}" x2="${X(top[0],top[1])-90}" y2="${Y(top[2])+40}" stroke="#f2c230" stroke-width="2"/><text x="${X(top[0],top[1])-96}" y="${Y(top[2])+56}" fill="#f2c230" font-size="17" font-weight="700" text-anchor="end">ZmRap2.7／Vgt1</text></g>`;
+$('#man').innerHTML=s}
+
+/* GP diagram */
+const tr=[['W10004_0014×PHP02','12.5'],['B73×MO17','10.9'],['MO44_0317×LH195','10.4'],['PHN11×PHT69','9.8']];
+$('#trainrows').innerHTML=tr.map((r,i)=>`<div class="row" style="font-size:15px;margin:6px 0;gap:8px" data-a="fade" data-t="${.8+i*.25}"><span style="display:flex;gap:2px">${[...Array(8)].map((_,k)=>`<i style="width:9px;height:18px;border-radius:2px;background:${['#2d5b45','#8fd07f','#f2c230'][(i*5+k*3+k*i)%3]}"></i>`).join('')}</span><span style="flex:1">${r[0]}</span><b class="g">${r[1]} t</b></div>`).join('')+`<div class="lab" style="font-size:13px;margin-top:4px">產量為多環境最佳線性無偏估計（BLUE）；標記條為示意</div>`;
+const nw=[['新自交系 A','+0.9'],['新自交系 B','+0.4'],['新自交系 C','−0.6'],['新自交系 D','−1.1']];
+$('#newrows').innerHTML=nw.map((r,i)=>`<div class="row" style="font-size:16px;margin:6px 0"><span style="display:flex;gap:2px">${[...Array(8)].map((_,k)=>`<i style="width:9px;height:18px;border-radius:2px;background:${['#2d5b45','#8fd07f','#f2c230'][(i*7+k*2+k*i+1)%3]}"></i>`).join('')}</span><span style="flex:1">${r[0]}</span><b class="y" data-a="pop" data-t="${5.6+i*.4}">${r[1]}</b></div>`).join('')+`<div class="lab" style="font-size:13px;margin-top:4px">示意：基因組估計育種值（GEBV）</div>`;
+const acc=[['株高','RKHS',.706,''],['散粉期','RKHS',.629,''],['收穫含水量','RKHS',.543,''],['產量','RKHS',.468,'y2'],['產量','GBLUP',.416,'y2'],['產量','對照：僅用測交種平均',-.113,'s2']];
+$('#acc').innerHTML=acc.map((a,i)=>`<div class="row" style="font-size:16px;height:26px;margin-bottom:3px"><span style="width:250px">${a[0]}<span class="lab" style="font-size:14px;margin-left:8px">${a[1]}</span></span><div style="flex:1;position:relative;height:18px"><div style="position:absolute;left:12%;top:-3px;bottom:-3px;border-left:1px solid #ffffff40"></div><div class="hb ${a[3]}" style="position:absolute;height:18px;${a[2]<0?`right:88%`:'left:12%'};width:0" data-a="grow" data-w="${(Math.abs(a[2])*88).toFixed(1)}" data-t="${8.8+i*.3}"></div></div><b style="width:60px;text-align:right" data-a="fade" data-t="${9+i*.3}">${a[2].toFixed(2)}</b></div>`).join('');
+
+/* reaction norm */
+{const W=520,H=380,pl=40,pr=170,pt=20,pb=40,E=D.rn.envs,n=E.length,mn=0.5,mx=3.2;
+const X=i=>pl+i*(W-pl-pr)/(n-1),Y=v=>pt+(mx-v)/(mx-mn)*(H-pt-pb);
+let s='';for(const t of [1,2,3])s+=`<line x1="${pl}" x2="${W-pr}" y1="${Y(t)}" y2="${Y(t)}" stroke="#ffffff1c"/><text x="${pl-8}" y="${Y(t)+5}" fill="#c9d3c4" font-size="13" text-anchor="end">+${t}</text>`;
+E.forEach((e,i)=>s+=`<text x="${X(i)}" y="${H-14}" fill="#c9d3c4" font-size="14" text-anchor="middle">${esc(e)}</text>`);
+const col=['#f2c230','#8fd07f','#7fb6e6'];
+D.rn.rows.forEach(([nm,v],k)=>{const d=v.map((y,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(y).toFixed(1)).join(' ');
+s+=`<path d="${d}" pathLength="1" fill="none" stroke="${col[k]}" stroke-width="4" stroke-linejoin="round" data-a="draw" data-t="${.8+k*.9}" data-d="1.4"/>`;
+v.forEach((y,i)=>s+=`<circle cx="${X(i)}" cy="${Y(y)}" r="5" fill="${col[k]}" data-a="pop" data-t="${(.8+k*.9+i*.22).toFixed(2)}" data-d=".3"/>`);
+s+=`<text x="${X(n-1)+10}" y="${Y(v[n-1])+5+(k==2?14:k==1?-6:0)}" fill="${col[k]}" font-size="14" font-weight="700" data-a="fade" data-t="${2+k*.9}">${esc(nm.replace('/',' × '))}</text>`});
+$('#rn').innerHTML=s}
+const gx=[['基準模型：測交種 × 環境',.124,'s2'],['＋ 基因型主效應（G）',.204,''],['＋ G×E 交互作用',.249,''],['＋ 季中輔助性狀（表型體學）',.379,'y2'],['LightGBM：整合全部資訊',.424,'y2']];
+$('#gxe').innerHTML=gx.map((a,i)=>`<div style="margin-bottom:12px"><div class="row" style="font-size:17px;justify-content:space-between"><span>${a[0]}</span><b data-a="fade" data-t="${4.8+i*.7}">${a[1].toFixed(2)}</b></div><div class="hb ${a[2]}" style="height:20px;width:0;margin-top:4px" data-a="grow" data-w="${(a[1]/.45*100).toFixed(1)}" data-t="${4.6+i*.7}"></div></div>`).join('');
+
+/* heat */
+$('#heat').src=HEAT;
+$('#envlab').innerHTML=['DE','GA','IA','IN','MI','NE','NE','NE','NY','NY','NY','SC','TX','TX','TX','WI','WI','WI'].map((e,i)=>`<span style="width:20px;text-align:center;font-size:11px;writing-mode:vertical-rl;height:28px">${e}</span>`).join('');
+
+/* rankings */
+const rk=(id,rows,t0)=>$(id).innerHTML=rows.map((r,i)=>`<div class="row" style="padding:9px 0;border-top:1px solid #ffffff1c;font-size:17px" data-a="left" data-t="${(t0+i*.35).toFixed(2)}"><b class="y" style="width:24px;font-size:22px">${i+1}</b><span style="flex:1;line-height:1.25">${r[0]}<br><span class="lab" style="font-size:13px">${r[2]}</span></span><b style="font-size:20px">${r[1]}</b></div>`).join('');
+rk('#r1',[['W10004_0014 × PHP02','+1.68','散粉 62 天 · 含水量 17.2%'],['W10004_0014 × PHK76','+1.30','散粉 63 天 · 含水量 17.4%'],['W10004_0225 × PHP02','+1.26','散粉 61 天 · 含水量 17.4%'],['W10004_0658 × PHP02','+1.25','散粉 62 天 · 含水量 17.0%'],['MO44_PHW65_0317 × LH195','+1.23','散粉 67 天 · 含水量 19.5%']],1.6);
+rk('#r2',[['W10004_0802','2.15','產量效應 +0.70 · 早熟'],['W10004_0014','2.04','產量效應 +0.97'],['PHN11_PHW65_0277','1.93','產量效應 +0.90'],['PHN11_PHW65_0071','1.91','產量效應 +0.81'],['MO44_PHW65_0025','1.75','產量效應 +0.73']],5);
+rk('#r3',[['W10004_0665 × PHP02','11.44','散粉 62 天 · 含水量 17.2%'],['W10004_0609 × PHP02','10.98','散粉 62 天 · 含水量 16.9%'],['W10004_0251 × PHP02','10.96','散粉 62 天 · 含水量 16.4%'],['W10004_0665 × PHK76','10.86','散粉 63 天 · 含水量 17.3%'],['W10004_0019 × PHP02','10.74','散粉 61 天 · 含水量 16.1%']],8.6);
+
+/* best per location */
+$('#best').innerHTML=D.best.map(([e,hy,v,f],i)=>{const p=hy.split('/');return `<div class="card" style="height:220px" data-a="up" data-t="${(.6+i*.45).toFixed(2)}"><div class="row" style="justify-content:space-between"><b style="font-size:22px">${esc(ST[e.slice(0,2)]||e)}</b><span class="pill" style="font-size:15px">${esc(e)}</span></div><div class="lab" style="font-size:14px;margin-top:10px">最適組合</div><div style="font-size:19px;font-weight:700;line-height:1.3">${esc(p[0])}<br>× ${esc(p[1])}</div><div class="big" style="font-size:40px;margin-top:10px">+${v.toFixed(2)}</div><div class="lab" style="font-size:14px">t/ha，相對地點平均</div></div>`}).join('');
+
+/* flow */
+const fl=[['基因型','VCF／矩陣',1],['表型','小區觀測',1],['表型體學','季中觀測',1],['環境','氣象與土壤',1],['匯入與 QC','自動化',0],['GWAS 與預測','G＋E＋G×E',0],['候選排序','組合 × 環境',2]];
+$('#dotR').innerHTML=Array.from({length:100},(_,k)=>`<i style="display:block;width:14px;height:14px;border-radius:50%;background:${k<20?'#d79a5f':'#ffffff1f'}" ${k<20?`data-a="pop" data-t="${(11.8+k*.03).toFixed(2)}" data-d=".25"`:''}></i>`).join('');
+$('#dotP').innerHTML=Array.from({length:100},(_,k)=>`<i style="display:block;width:14px;height:14px;border-radius:50%;background:${k<48?'#f2c230':'#ffffff1f'}" ${k<48?`data-a="pop" data-t="${(12.4+k*.03).toFixed(2)}" data-d=".25"`:''}></i>`).join('');
+$('#flow').innerHTML=fl.map((f,i)=>`<div style="background:${f[2]==1?'#2d5b45':f[2]==2?'#f2c230':'#ffffff14'};color:${f[2]==2?'#1b1a10':'#f3eedf'};border-radius:12px;padding:20px 10px;text-align:center;height:180px;display:flex;flex-direction:column;justify-content:center" data-a="up" data-t="${(.4+i*.55).toFixed(2)}"><b style="font-size:22px">${f[0]}</b><span style="font-size:16px;opacity:.85;margin-top:6px">${f[1]}</span></div>`).join('');
+
+/* engine */
+const els=scs.map(sc=>[...sc.querySelectorAll('[data-a]')].map(e=>({e,a:e.dataset.a,t:+e.dataset.t||0,d:+e.dataset.d||(e.dataset.a=='count'?1.6:.6),w:+e.dataset.w||0,n:+e.dataset.n||0,f:+e.dataset.f||0})));
+const sub=$('#sub'),bar=$('#bar span'),clock=$('#clock'),heat=$('#heat');
+const mm=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+let cur=-1,curSub='';
+function render(T){
+ T=clamp(T,0,TOT-.001);let i=0,a=0;while(T>=a+S[i].d){a+=S[i].d;i++}
+ const lt=T-a;
+ if(i!==cur){scs.forEach((s,k)=>s.style.display=k===i?'block':'none');cur=i;$$('#chap button').forEach((b,k)=>b.classList.toggle('on',k===i));showEx(i)}
+ scs[i].style.opacity=Math.min(clamp(lt/.45),i===S.length-1?1:clamp((S[i].d-lt)/.35));
+ for(const o of els[i]){const p=ease(clamp((lt-o.t)/o.d)),st=o.e.style;
+  switch(o.a){
+   case 'fade':st.opacity=p;break;
+   case 'up':st.opacity=p;st.transform=`translateY(${(1-p)*26}px)`;break;
+   case 'left':st.opacity=p;st.transform=`translateX(${-(1-p)*36}px)`;break;
+   case 'pop':st.opacity=p;st.transform=`scale(${.6+.4*p})`;st.transformBox='fill-box';st.transformOrigin='center';break;
+   case 'grow':st.width=(p*o.w)+'%';break;
+   case 'draw':st.strokeDasharray='1';st.strokeDashoffset=1-p;break;
+   case 'count':o.e.textContent=fmt(p*o.n,o.f);break}}
+ if(i===7)heat.style.clipPath=`inset(0 0 ${100-ease(clamp((lt-1.6)/3.2))*100}% 0)`;
+ let s='';for(const [t,x] of S[i].s)if(lt>=t)s=x;
+ if(s!==curSub){sub.textContent=s;curSub=s}
+ const st=S[i].s.filter(x=>lt>=x[0]).pop();sub.style.opacity=st?clamp((lt-st[0])/.3):0;
+ bar.style.width=(T/TOT*100)+'%';clock.textContent=mm(T)+' / '+mm(TOT);
+}
+/* chapters */
+let acc0=0;$('#chap').innerHTML=S.map((s,i)=>{const b=`<button data-t="${acc0}" data-i="${i}">${i+1}. ${s.n}</button>`;acc0+=s.d;return b}).join('');
+
+/* scale */
+const player=$('#player'),stage=$('#stage');
+const fit=()=>{const w=player.clientWidth,h=player.clientHeight,k=Math.min(w/1280,h/720);stage.style.transform=`translate(${(w-1280*k)/2}px,${(h-720*k)/2}px) scale(${k})`};
+const ro=new ResizeObserver(fit);ro.observe(player);fit();
+
+/* playback */
+const rec=location.search.includes('rec')||location.hash==='#rec';
+if(rec)document.body.classList.add('rec');
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let T=0,playing=!rec&&!reduce,last=0;
+const pb=$('#play');
+$('#fs').addEventListener('click',async()=>{try{document.fullscreenElement?await document.exitFullscreen():await player.requestFullscreen()}catch{$('#fs').hidden=true}});
+player.addEventListener('dblclick',()=>$('#fs').click());
+$('#exp').addEventListener('click',()=>seekTo(starts[Math.max(0,cur-1)]+.01));
+$('#exx').addEventListener('click',()=>seekTo(starts[Math.min(S.length-1,cur+1)]+.01));
+const setPlay=v=>{playing=v;pb.textContent=v?'暫停':'播放';last=performance.now()};
+function tick(now){if(playing){T+=(now-last)/1000;last=now;if(T>=TOT){T=TOT-.001;setPlay(false)}render(T)}requestAnimationFrame(tick)}
+pb.addEventListener('click',()=>{if(T>=TOT-.01)T=0;setPlay(!playing)});
+$('#restart').addEventListener('click',()=>{T=0;render(T);setPlay(true)});
+const seekTo=t=>{T=clamp(t,0,TOT-.001);render(T);last=performance.now()};
+$('#bar').addEventListener('click',e=>{const r=e.currentTarget.getBoundingClientRect();seekTo((e.clientX-r.left)/r.width*TOT)});
+$('#bar').addEventListener('keydown',e=>{if(e.key=='ArrowRight')seekTo(T+5);if(e.key=='ArrowLeft')seekTo(T-5)});
+$('#chap').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const t=+b.dataset.t;seekTo(reduce&&!playing?t+S[+b.dataset.i].d-.05:t+.01)});
+setPlay(playing);
+render(reduce?S[0].d-.05:0);
+requestAnimationFrame(tick);
+window.__seek=t=>render(t);window.__dur=TOT;window.__S=S;window.__EX=EX;
+
+/* benefit calculator */
+const erf=x=>{const t=1/(1+.3275911*Math.abs(x)),y=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-.284496736)*t+.254829592)*t*Math.exp(-x*x);return x>=0?y:-y};
+const Phi=x=>.5*(1+erf(x/Math.SQRT2)),phi=x=>Math.exp(-x*x/2)/Math.sqrt(2*Math.PI);
+const qn=p=>{let lo=-8,hi=8;for(let k=0;k<80;k++){const m=(lo+hi)/2;Phi(m)<p?lo=m:hi=m}return (lo+hi)/2};
+const capt=(r,keep,top)=>{if(keep>=1)return 1;const a=qn(1-keep),t=qn(1-top),q=Math.sqrt(1-r*r),n=400,h=(8-a)/n;let s=0;for(let k=0;k<=n;k++){const x=a+k*h,w=k==0||k==n?1:k%2?4:2;s+=w*phi(x)*(1-Phi((t-r*x)/q))}return s*h/3/top};
+const nf=v=>Math.round(v).toLocaleString('en-US');
+function calc(){const N=Math.max(1,+$('#cN').value||0),E=Math.max(1,+$('#cE').value||0),K=+$('#cK').value/100,r=+$('#cT').value,C=$('#cC').value===''?null:+$('#cC').value;
+ $('#cKv').textContent=Math.round(K*100)+'%';
+ const no=N*E,yes=Math.ceil(N*K)*E;
+ $('#oNo').textContent=nf(no);$('#oYes').textContent=nf(yes);
+ $('#oNoC').textContent=C==null?'個田間小區':`個田間小區，約 ${nf(no*C)}`;$('#oYesC').textContent=C==null?'個田間小區':`個田間小區，約 ${nf(yes*C)}`;
+ $('#oSave').textContent=nf(no-yes)+' 個（'+Math.round((1-yes/no)*100)+'%）'+(C==null?'':`，約省 ${nf((no-yes)*C)}`);
+ const cp=capt(r,K,.1);$('#oCap').textContent=Math.round(cp*100)+'%';$('#oRnd').textContent=Math.round(K*100)+'%';
+ const isY=r===.45;$('#oGl').textContent=isY?'入選組合平均產量預估高於全部候選':'入選組合平均表現高於全部候選（標準差倍數）';
+ const g=K>=1?0:r*phi(qn(1-K))/K;$('#oGain').textContent=isY?'+'+(g*.773).toFixed(2)+' t/ha':'+'+g.toFixed(2)+' 個標準差'}
+['cN','cE','cK','cT','cC'].forEach(id=>$('#'+id).addEventListener('input',calc));calc();
+
+/* input template */
+const STEPS=[['品系清單','germplasm'],['基因型','genotype'],['試驗場次','trials'],['小區表型','plots'],['季中觀測','phenomics'],['環境','weather / soil'],['育種目標','target']];
+$('#steps').innerHTML=STEPS.map(s=>`<div><b>${s[0]}</b><span>${s[1]}</span></div>`).join('');
+const R='必填',O='選填';
+const TPL=[
+ {t:'品系清單',f:'germplasm.csv',p:'每個自交系、雜交種一列；雜交種要寫明兩個親本，平台會用親本 DNA 合成雜交種基因型。',
+  c:[['germplasm_id',R,'品系唯一代號','W10004_0014/PHP02'],['type',R,'inbred／hybrid','hybrid'],['parent1',R+'（雜交種）','母本代號','W10004_0014'],['parent2',R+'（雜交種）','父本／測交種代號','PHP02'],['heterotic_group',O,'雜種優勢群','SS'],['pedigree',O,'系譜','B73/MO17']]},
+ {t:'基因型',f:'genotypes.vcf（建議）或 genotype_matrix.csv ＋ marker_map.csv',p:'自交系定型即可。矩陣格式：每列一個 germplasm_id，每欄一個標記，值為 0／1／2（替代等位基因個數），缺漏留空。建議數千個以上標記，並註明參考基因組版本。',
+  c:[['germplasm_id',R,'和品系清單一致','W10004_0014'],['marker_id …',R,'每個標記一欄，0／1／2','S8_135826139 = 2'],['chrom, pos',R+'（marker_map）','染色體、物理位置','8, 135826139'],['ref_genome',R+'（marker_map）','參考基因組版本','B73 v5']]},
+ {t:'試驗場次',f:'trials.csv',p:'一個地點的一個年份（或一季）算一個試驗場次，環境資料靠這張表對上。',
+  c:[['study_id',R,'地點＋年份代號','TXH1_2021'],['year',R,'年份','2021'],['location',R,'地點名稱','College Station, TX'],['lat, lon',R,'經緯度（取氣象用）','30.55, -96.43'],['planting_date',R,'播種日','2021-03-20'],['harvest_date',R,'收穫日','2021-08-05'],['management',O,'灌溉、施肥、密度','灌溉；7.4 萬株/ha']]},
+ {t:'小區表型',f:'plot_observations.csv',p:'一個小區一列，性狀一欄一個；同時附一張性狀字典 traits.csv（trait_id、名稱、單位、量測方法）。田間設計欄位讓模型扣掉田區效應。',
+  c:[['study_id',R,'試驗場次','TXH1_2021'],['plot_id',R,'小區代號','TXH1_2021_0153'],['germplasm_id',R,'種的是哪個品系','W10004_0014/PHP02'],['rep, block',R,'重複、區集','2, 7'],['row, col',O,'田間座標','12, 5'],['YLD_t_ha',R+'（目標性狀）','產量','11.2'],['DTA_days, PH_cm, MOI_pct …',O,'其他性狀，越多越好','62, 241, 17.2']]},
+ {t:'季中觀測（表型體學）',f:'phenomics.csv',p:'無人機、感測器或人工在生長季中多次量測，長表格式；收成前就能提高同地點的預測準確度。沒有影像時，季中株高、開花日也可以。',
+  c:[['study_id, plot_id',R,'對上小區','TXH1_2021_0153'],['date 或 days_after_planting',R,'量測時間','2021-05-02／43'],['platform',O,'UAV、感測器、人工','UAV-RGB'],['variable',R,'量測項目','NDVI、canopy_height_cm'],['value',R,'數值','0.71']]},
+ {t:'環境',f:'weather_daily.csv ＋ soil.csv',p:'每個試驗場次的每日氣象與土壤分析。沒有自有氣象站時，平台可依經緯度與日期自動抓 NASA POWER 衛星氣象補上（原型就是這樣做）。',
+  c:[['study_id',R,'試驗場次','TXH1_2021'],['date',R+'（weather）','日期','2021-04-15'],['tmax_c, tmin_c',R+'（weather）','最高、最低溫','31.2, 19.8'],['precip_mm',R+'（weather）','雨量','4.6'],['solar_mj, rh_pct, wind_ms',O,'日照、濕度、風速','21.3, 68, 3.1'],['soil_pH, OM_pct, P_ppm, K_ppm',O+'（soil）','土壤','6.8, 2.1, 35, 180']]},
+ {t:'育種目標',f:'target.json 或一頁表單',p:'告訴模型要排什麼：目標性狀與權重、目標地區、硬性條件。排名就依這張表計算。',
+  c:[['target_traits',R,'性狀與權重','產量 1.0；含水量 −0.3'],['target_envs',R,'要推薦的地點或區域','TX、NE、IA 2025 年'],['constraints',O,'淘汰條件','散粉不晚於地區平均 +2.3 天'],['candidates',O,'可用的親本與測交種清單','全部自交系 × 7 個測交種']]}
+];
+$('#tables').innerHTML=TPL.map((x,i)=>`<article class="t"><header><h3>${x.t}<small>${esc(x.f)}</small></h3><button class="copy" data-i="${i}">複製標題列</button></header><p>${x.p}</p><div class="scroll"><table class="stack"><thead><tr><th>欄位</th><th>必填</th><th>內容</th><th>範例</th></tr></thead><tbody>${x.c.map(r=>`<tr><td><code>${esc(r[0])}</code></td><td><span class="need ${r[1].startsWith(O)?'opt':''}">${esc(r[1])}</span></td><td>${esc(r[2])}</td><td>${esc(r[3])}</td></tr>`).join('')}</tbody></table></div></article>`).join('');
+$('#tables').addEventListener('click',async e=>{const b=e.target.closest('.copy');if(!b)return;const x=TPL[+b.dataset.i];const head=x.c.flatMap(r=>r[0].replace(' …','').split(/,\s*| 或 /)).join(',');try{await navigator.clipboard.writeText(head);b.textContent='已複製'}catch{b.textContent='無法複製，請手動選取'}setTimeout(()=>b.textContent='複製標題列',1800)});
+
+const OUT=[['推薦雜交組合排名','跨地點平均、最差地點、穩定度、開花與含水量預測','ranking_hybrids_all.csv'],['推薦親本自交系','綜合選拔指數，已排除開花太晚者','ranking_lines_all.csv'],['尚未配過的組合','自交系 × 測交種全組合預測，標出從沒下過田的','ranking_untested_combos_top30.csv'],['組合 × 地點預測矩陣','每個組合在每個目標地點的預測表現','hybrid_by_env_2021_predictions.csv'],['關鍵基因區段','GWAS 顯著區段與附近已知基因','gwas_regions_*.csv'],['資料品質報告','剔除了什麼、為什麼，各試驗遺傳力','qc_report.json、env_h2.csv'],['模型準確度','交叉驗證與向前預測結果，作為信心依據','gp_cv_summary.csv、gxe_cv_summary.csv']];
+$('#outs').innerHTML=OUT.map(o=>`<div><b>${o[0]}</b>${o[1]}<br><code>${o[2]}</code></div>`).join('');
+}
+</script>
+</body>
+</html>
