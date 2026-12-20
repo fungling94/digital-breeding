@@ -23,7 +23,7 @@ concurrency:
 
 env:
   PROJECT_ID: digital-breeding-518303
-  PROJECT_NUMBER: "REPLACE_WITH_PROJECT_NUMBER"
+  PROJECT_NUMBER: "55939024986"
   REGION: asia-east1
   JOB: breeding-pipeline
   SUPABASE_URL: https://icgvetfwqquehztmlodw.supabase.co
