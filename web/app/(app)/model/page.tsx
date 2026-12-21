@@ -84,11 +84,45 @@ export default async function ModelPage({ searchParams }: { searchParams: SP }) 
           </div>
         )}
         {leak.length > 0 && (
-          <p className="note">
-            對照：若以隨機交叉驗證（同一自交系的其他雜交組合可能同時出現在訓練與測試集，有資訊洩漏）評估，GBLUP 測交種內 r 為{" "}
-            {leak.map((l) => `${l.variable_id} ${num(l.r_within_group)}`).join("、")}，會高估實際應用於新品系時的準確度。
-            「測交種平均」為僅以測交種平均值預測之基準模型。
-          </p>
+          <div className="card scroll" style={{ marginTop: 16 }}>
+            <h3>對照：新自交系驗證（CV1）與隨機交叉驗證之 GBLUP 準確度</h3>
+            <table>
+              <thead>
+                <tr>
+                  <th>性狀</th>
+                  <th className="num">新自交系 CV1（同一測交種內 r）</th>
+                  <th className="num">隨機交叉驗證（同一測交種內 r）</th>
+                  <th className="num">高估幅度</th>
+                </tr>
+              </thead>
+              <tbody>
+                {leak.map((l) => {
+                  const cv1 = (gpByTrait.get(l.variable_id) || []).find((r) => r.model === "GBLUP");
+                  const a = cv1 ? Number(cv1.r_within_group) : NaN;
+                  const b = Number(l.r_within_group);
+                  return (
+                    <tr key={l.variable_id}>
+                      <td>{TRAIT_LABEL[l.variable_id] || l.variable_id}</td>
+                      <td className="num"><b>{num(a)}</b></td>
+                      <td className="num">{num(b)}</td>
+                      <td className="num">{Number.isFinite(a) ? `${b - a >= 0 ? "+" : ""}${num(b - a)}` : "—"}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            <p className="note">
+              隨機交叉驗證係隨機保留部分雜交種作為測試集；同一自交系之其他雜交組合仍留在訓練集中，造成資訊洩漏，會高估應用於新品系之準確度。
+              對外報告應以新自交系 CV1 之數值為準。「測交種平均」為僅以測交種平均值預測之基準模型。
+            </p>
+          </div>
+        )}
+        {leak.length > 0 && (
+          <Explain>
+            CV1 是把一部分自交系「整個藏起來」（連同它配出的所有雜交種），模型完全沒看過，就像考從沒見過的新題目，最接近實際用途。
+            隨機交叉驗證則是隨機藏起個別雜交種，但同一個自交系配其他測交種的資料還留著，等於模型「偷看過」這個自交系的表現，分數會偏高。
+            所以對種苗公司說明時，要用 CV1 的數字。
+          </Explain>
         )}
       </section>
 

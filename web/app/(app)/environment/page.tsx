@@ -25,8 +25,8 @@ export default async function EnvironmentPage({ searchParams }: { searchParams: 
         <RunPicker sets={sets} cur={cur.id} />
       </div>
       <Explain>
-        同一個品種在德州和威斯康辛的產量可能差很多，原因是溫度、雨量、日照、土壤不同。系統把每個試驗點的這些條件整理成數字（環境共變量），
-        模型就能學到「哪種品種適合哪種環境」，也能預測尚未種過的新地點。廣義遺傳力（H²）越高，代表該試驗越能分辨品種優劣。
+        同一基因型（例如同一個雜交種）在德州和威斯康辛的產量可能差很多，原因是溫度、雨量、日照、土壤不同。系統把每個試驗點的這些條件整理成數字（環境共變量），
+        模型就能學到「哪種基因型適合哪種環境」，也能預測尚未種過的新地點。廣義遺傳力（H²）越高，代表該試驗越能分辨基因型優劣。
       </Explain>
 
       <div className="tabs" role="tablist" aria-label="年份">
