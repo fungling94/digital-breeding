@@ -104,7 +104,7 @@ t_gxe = table(pd.DataFrame(rows, columns=["使用的資料", "環境內準確度
 
 rank_rows = [("自交系", f"{rk['n_lines']:,} 個（散粉期符合限制 {rk['n_lines_flowering_ok']:,} 個）", f"表 8，前 {len(lines)} 名"),
              ("雜交種", f"在 {len(rk['target_envs_2021'])} 個目標環境預測", f"表 9，前 {len(hyb)} 名")]
-if len(combos): rank_rows.append(("從未配過的新組合", "以親本基因型合成後預測", f"表 10，前 {len(combos)} 名"))
+if len(combos): rank_rows.append(("從未配過的新組合", "以兩個自交系親本（自交系 × 測交種）的基因型合成後預測", f"表 10，前 {len(combos)} 名"))
 t_rank = table(pd.DataFrame(rank_rows, columns=["候選類型", "評估範圍", "排名結果"]), "表 5　候選排名", key=["候選類型"], widths=[24, 46, 30])
 
 # ---- 名詞解釋 ----
@@ -120,7 +120,7 @@ terms = [("基因型", "每個品系在 DNA 標記（SNP）上的組成；本報
          ("預測準確度（Pearson r）", "預測值與實測值的相關係數，越接近 1 越準；育種上看同一測交種或同一地點內的排名是否正確。"),
          ("RMSE", "均方根誤差：預測值與實測值的平均差距，單位與性狀相同，越小越準。"),
          ("交叉驗證", "把資料分成數份，輪流留一份不參與訓練當作考題，以估計模型對新品系的真實準確度。"),
-         ("測交種", "與自交系雜交、用來評估自交系配合表現的固定親本。"),
+         ("測交種", "與自交系雜交、用來評估自交系配合表現的固定親本；本示範的測交種本身也是自交系。"),
          ("選拔指數", "多性狀綜合分數＝標準化產量 - 0.5 × 標準化收穫含水量，並限制散粉期不晚於族群中位數 2 天以上。"),
          ("可靠度", "育種值估計的可信程度（0–1），田間資料與親緣資訊越多越高。")]
 t_terms = table(pd.DataFrame(terms, columns=["名詞", "說明"]), key=["名詞"], widths=[29, 71])
@@ -146,11 +146,11 @@ t_hyb = table(pd.DataFrame({"名次": hyb["rank"], "雜交種": hyb.germplasm_id
               fmt={"預測優勢": 3, "跨環境標準差": 3, "最差環境優勢": 3, "實測 BLUE": 2, "可靠度": 2}, num=["名次"], key=["雜交種"])
 s_combo = ""
 if len(combos):
-    t = table(pd.DataFrame({"名次": range(1, len(combos) + 1), "自交系": combos.parent1, "測交種": combos.tester, "預測產量": combos.YLD_pred,
+    t = table(pd.DataFrame({"名次": range(1, len(combos) + 1), "自交系（親本 1）": combos.parent1, "測交種（自交系，親本 2）": combos.tester, "預測產量": combos.YLD_pred,
                             "預測含水量": combos.MOI_pred, "預測散粉期": combos.DTA_pred, "選拔指數": combos["index"]}),
-              fmt={"預測產量": 2, "預測含水量": 2, "預測散粉期": 1, "選拔指數": 2}, num=["名次"], key=["自交系", "測交種"])
+              fmt={"預測產量": 2, "預測含水量": 2, "預測散粉期": 1, "選拔指數": 2}, num=["名次"], key=["自交系（親本 1）", "測交種（自交系，親本 2）"])
     s_combo = f"""<section><h2>表 10　從未配過、最值得嘗試的新組合（前 {len(combos)} 名）</h2>
-<p class="sub">以親本基因型合成雜交種基因型後預測；只在同一家系曾配過的測交種中尋找，避免跨雜種優勢群外推。單位：產量 Mg/ha、含水量 %、散粉期為天數。</p>{t}</section>"""
+<p class="sub">兩個親本都是自交系：「自交系」為待評估的親本，「測交種」為固定搭配的自交系親本。以兩者的基因型合成雜交種基因型後預測；只在同一家系曾配過的測交種中尋找，避免跨雜種優勢群外推。單位：產量 Mg/ha、含水量 %、散粉期為天數。</p>{t}</section>"""
 
 html = f"""<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>數位育種預測分析報告 {escape(PRID)}</title><style>{CSS}</style></head><body>
 <h1>數位育種預測分析報告</h1>
