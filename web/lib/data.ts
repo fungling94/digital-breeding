@@ -137,7 +137,7 @@ export async function studyYears(): Promise<number[]> {
 export async function cvResults(runId: string) {
   const sql = await db();
   return sql`
-    select variable_id, scheme, model, r_overall, r_within_group, rmse, r_env_means, group_definition
+    select variable_id, replace(scheme, '向前預測', '預測') as scheme, model, r_overall, r_within_group, rmse, r_env_means, group_definition
     from breeding.model_cv_result where run_id = ${runId} order by variable_id, scheme, model`;
 }
 

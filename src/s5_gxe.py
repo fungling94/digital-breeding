@@ -3,7 +3,7 @@
 特徵：G = 基因體關係矩陣主成分；E = 環境共變量（APSIM 生育期 EC、土壤、生長季氣象）主成分；
       G×E = G 主成分 × E 主成分（反應規範模型 reaction norm 的低秩近似，Jarquín et al. 2014）
 模型（脊迴歸）：M0 環境+測交種 / M1 +G / M2 +G×E / M3 +季中輔助性狀；ML：LightGBM
-驗證：CV1 新自交系（parent1 分組 5-fold）；向前預測：2018–2020 訓練 → 2021 新年度/新環境
+驗證：CV1 新自交系（parent1 分組 5-fold）；預測 2021：2018–2020 訓練 → 2021 新年度/新環境
 評估：環境內 Pearson r（育種最在意：同一地點裡排名對不對）
 """
 import sys, os, json, sqlite3, time
@@ -53,7 +53,7 @@ X = {k: np.column_stack(v) for k, v in blocks.items()}
 y = d.YLD.values
 envs = d.study_id.values
 # 兩階段：環境主效應（地點×年份平均）另外處理；G、G×E 模型只學「環境內離差」
-# 已試驗環境（CV1）的平均由訓練資料算出；新環境（向前預測）的平均以 EC 主成分脊迴歸預測
+# 已試驗環境（CV1）的平均由訓練資料算出；新環境（預測 2021）的平均以 EC 主成分脊迴歸預測
 S_dev = d[SEC] - d.groupby("study_id")[SEC].transform("mean")
 S = StandardScaler().fit_transform(S_dev.values)
 SxE = np.einsum("ij,ik->ijk", S, Em[:, :3]).reshape(len(d), -1)
@@ -97,7 +97,7 @@ for name, Xm in models.items():
     rows.append({"scheme": "CV1 新自交系 × 已試驗環境", "model": name, "r_within_env": within_env_r(y, ph, envs),
                  "rmse": float(np.sqrt(np.mean((y - ph) ** 2)))})
     print(rows[-1], time.strftime("%X"), flush=True)
-# 向前預測：2018–2020 → 2021
+# 預測 2021：2018–2020 → 2021
 tr = np.where(d.year < 2021)[0]; te = np.where(d.year == 2021)[0]
 ydev, mu = env_center(tr)
 env_tr = mu.index.values
@@ -113,7 +113,7 @@ for name, Xm in models.items():
     ph = fit_predict(name, Xm, ydev, tr, te) + pd.Series(envs[te]).map(mu_pred).values
     fwd_pred[name] = ph
     yt, et = y[te], envs[te]
-    rows.append({"scheme": "向前預測 2021（新年度、新環境）", "model": name, "r_within_env": within_env_r(yt, ph, et),
+    rows.append({"scheme": "預測 2021（新年度、新環境）", "model": name, "r_within_env": within_env_r(yt, ph, et),
                  "rmse": float(np.sqrt(np.mean((yt - ph) ** 2))), "r_env_means": env_r})
     print(rows[-1], time.strftime("%X"), flush=True)
 res = pd.DataFrame(rows).round(3)

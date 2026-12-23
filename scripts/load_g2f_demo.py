@@ -164,7 +164,7 @@ runs = pd.DataFrame([
     {"run_id": "g2f_gp_cv", "analysis_type": "genomic_prediction", "method": "GBLUP / RKHS / rrBLUP / LightGBM",
      "description": "基因組預測交叉驗證（新自交系分組 CV vs 隨機 CV）", "summary": J("hd_ingest_report.json")},
     {"run_id": "g2f_gxe_cv", "analysis_type": "gxe", "method": "反應範數模型 M0–M3、LightGBM",
-     "description": "基因型×環境交互作用（G×E）與季中輔助性狀；CV1 與 2021 向前預測", "summary": J("gxe_meta.json")},
+     "description": "基因型×環境交互作用（G×E）與季中輔助性狀；CV1 與 2021 新年度預測", "summary": J("gxe_meta.json")},
     {"run_id": "g2f_rank_2021", "analysis_type": "ranking", "method": "GBLUP 育種值 ＋ 選拔指數",
      "description": "2021 目標環境全面篩選與親本／雜交種／新組合排名", "summary": J("ranking_meta.json"),
      "parameters": target},
