@@ -4,7 +4,7 @@
 
 用法：python3 report_pdf.py <輸出資料夾> <pipeline_run_id>
 """
-import json, os, re, sys
+import json, math, os, re, sys
 from datetime import datetime, timezone, timedelta
 from html import escape
 import pandas as pd
@@ -79,6 +79,22 @@ hyb = pd.read_csv(f"{OUT}/ranking_hybrids_top30.csv").rename(columns={"Unnamed: 
 combo_f = f"{OUT}/ranking_untested_combos_top30.csv"
 combos = pd.read_csv(combo_f).head(TOP) if os.path.exists(combo_f) else pd.DataFrame()
 
+# ---- 選拔條件：由 s6_rank.py 寫入 ranking_meta.json；舊結果沒有這個鍵時用預設值 ----
+sel = {"yld": 1, "moi": -0.5, "dta": 0, "ph": 0, "dtaMax": 2, **(rk.get("selection") or {})}
+SEL_TRAITS = [("yld", "YLD", "產量"), ("moi", "MOI", "含水量"), ("dta", "DTA", "散粉期"), ("ph", "PH", "株高")]
+used = [(float(sel[k]), t, n) for k, t, n in SEL_TRAITS if sel[k]]  # 權重不為 0 的性狀
+num_s = lambda v: f"{v:+.2f}".replace("-", "−")
+def formula(name):
+    """選拔指數公式，例如 z(產量育種值) − 0.5·z(含水量育種值)"""
+    out = ""
+    for w, _, n in used:
+        sign = " − " if w < 0 else (" ＋ " if out else "")
+        out += sign + (f"{abs(w):g}·" if abs(w) != 1 else "") + f"z({n}{name})"
+    return out.strip()
+prefer = "、".join(f"{n}越{'高' if w > 0 else '低'}" for w, _, n in used)  # 例如「產量越高、含水量越低」
+dta_rule = f"散粉期不比全體中位數晚超過 {sel['dtaMax']:g} 天" if sel["dtaMax"] is not None else "不限制散粉期"
+sel_line = f'<p class="sub"><b>本報告選拔條件：</b>選拔指數＝{formula("育種值")}；{dta_rule}。</p>'
+
 # ---- 摘要 ----
 scale = table(pd.DataFrame([
     ("雜交種", ing["germplasm_hybrids"], f"其中 {ing['hybrids_with_genotype']:,} 個具基因型，可用於預測"),
@@ -119,28 +135,30 @@ has_env = lambda d: all(c in d for c in ENV_COLS)
 env_note = lambda d: f"；{len(rk['target_envs_2021'])} 個目標環境" if has_env(d) else ""
 env_cols = lambda d: {v: d[k] for k, v in ENV_COLS.items()} if has_env(d) else {}
 env_fmt = {"預測優勢": 2, "跨環境標準差": 2, "最差環境優勢": 2}
-rank_rows = [("自交系", f"{rk['n_lines']:,} 個（散粉期符合限制 {rk['n_lines_flowering_ok']:,} 個）{env_note(lines)}", f"表 8，前 {len(lines)} 名"),
+rank_rows = [("自交系", f"{rk['n_lines']:,} 個，其中 {rk['n_lines_flowering_ok']:,} 個符合「{dta_rule}」{env_note(lines)}", f"表 8，前 {len(lines)} 名"),
              ("雜交種", f"在 {len(rk['target_envs_2021'])} 個目標環境預測", f"表 9，前 {len(hyb)} 名")]
 if len(combos): rank_rows.append(("從未配過的新組合", f"兩個自交系親本的基因型合成後預測{env_note(combos)}", f"表 10，前 {len(combos)} 名"))
 t_rank = table(pd.DataFrame(rank_rows, columns=["候選類型", "評估範圍", "排名結果"]), "表 5　候選排名", key=["候選類型"], widths=[22, 58, 20], tight=True)
 
 # ---- 名詞解釋 ----
-terms = [("基因型", "每個品系在 DNA 標記（SNP）上的組成；本報告以 0／1／2 表示非參考對偶基因劑量。"),
-         ("表型", "田間實際量測的性狀，如籽粒產量（YLD，Mg/ha）、散粉期（DTA，播種至散粉天數）、株高（PH，cm）、收穫籽粒含水量（MOI，%）。"),
-         ("表型體學", "以高通量方式量測的大量表型；本示範以季中性狀（株高、穗位高、開花期、株數）作為輔助性狀。"),
-         ("環境共變量", "描述試驗環境的數值，例如生育期氣象、土壤磷鉀含量。"),
+terms = [("SNP", "單一核苷酸多型性：DNA 某個固定位置上，不同品系的鹼基不同。SNP 是位置標記，不等於基因。"),
+         ("基因型", "每個品系在所有 SNP 上的組成；本報告以 0／1／2 表示帶有幾份非參考對偶基因。"),
+         ("表型／表型體學", "表型為田間實際量測的性狀：籽粒產量（YLD，Mg/ha）、散粉期（DTA，播種至散粉天數）、株高（PH，cm）、收穫籽粒含水量（MOI，%）。表型體學指大量量測表型；本示範以季中性狀代替。"),
+         ("自交系／測交種／雜交種", "自交系為雜交用的親本；測交種是固定搭配的親本，本示範中也是自交系；兩者的後代為雜交種。詳見說明表 A。"),
          ("BLUE", "最佳線性無偏估計：扣除環境效應後，各雜交種的平均表現。"),
-         ("GWAS", "全基因組關聯分析：逐一檢定每個 SNP 與性狀的關聯，找出關鍵基因區段。"),
-         ("SNP 遺傳率", "性狀變異中可由全基因組標記解釋的比例，越高代表越能以基因型預測。"),
-         ("GBLUP／RKHS", "兩種基因組預測模型：以基因體親緣關係預測未經田間測試品系的表現。"),
+         ("GWAS", "全基因組關聯分析：逐一檢定每個 SNP 與性狀的關聯，找出候選基因區段。"),
+         ("連鎖不平衡（LD）", "染色體上位置相近的 SNP 常一起遺傳，因此會同時呈現關聯。詳見說明表 E。"),
+         ("SNP 遺傳率", "遺傳變異 ÷（遺傳變異＋殘差變異）。先扣除測交種與族群結構的影響，再以 REML 估計；使用跨環境 BLUE，因此高於單一小區的遺傳率。"),
+         ("SNP 效應值", "每多帶一份對偶基因，性狀平均增減多少。由已有田間資料的材料估計，不是人工設定；只適用於相近的材料與環境。"),
+         ("育種值", "由基因型推算的遺傳潛力，為相對值：正值高於基準，負值低於基準。"),
          ("G×E", "基因型×環境交互作用：同一品種在不同地點的表現排名可能不同。"),
-         ("預測準確度（Pearson r）", "預測值與實測值的相關係數，越接近 1 越準；育種上看同一測交種或同一地點內的排名是否正確。"),
-         ("RMSE", "均方根誤差：預測值與實測值的平均差距，單位與性狀相同，越小越準。"),
-         ("交叉驗證", "把資料分成數份，輪流留一份不參與訓練當作考題，以估計模型對新品系的真實準確度。"),
-         ("測交種", "與自交系雜交、用來評估自交系配合表現的固定親本；本示範的測交種本身也是自交系。"),
-         ("選拔指數", "多性狀綜合分數＝標準化產量 - 0.5 × 標準化收穫含水量，並限制散粉期不晚於族群中位數 2 天以上。"),
-         ("可靠度", "育種值估計的可信程度（0–1），田間資料與親緣資訊越多越高。")]
-t_terms = table(pd.DataFrame(terms, columns=["名詞", "說明"]), key=["名詞"], widths=[29, 71])
+         ("環境共變量", "描述試驗環境的數值，例如生育期氣象、土壤磷鉀含量。"),
+         ("預測準確度 r", "預測值與實測值的 Pearson 相關係數，越接近 1 越準，0 代表沒有預測力。分組算法見說明表 G。"),
+         ("RMSE", "均方根誤差：預測誤差的典型大小，單位與性狀相同，越小越準。"),
+         ("交叉驗證", "把資料分成數份，輪流留一份不參與訓練當作考題，以估計模型對新材料的準確度。"),
+         ("選拔指數", f"多性狀綜合分數＝{formula('')}，並設定「{dta_rule}」。z 為標準化分數，計算範例見說明表 M。"),
+         ("可靠度", "育種值估計有多少資料支持（0–1），不是成功機率。算法見說明表 N。")]
+t_terms = table(pd.DataFrame(terms, columns=["名詞", "說明"]), key=["名詞"], widths=[27, 73], tight=True)
 
 # ---- 準確度表（每組最準的模型以粗體標示） ----
 best = lambda d, g, v: {i for i, k in enumerate(d.index) if k in set(d.groupby(g)[v].idxmax())}
@@ -162,7 +180,7 @@ line_note = f"""<p class="sub"><b>右側三欄（{n_env} 個目標環境）為�
 t_hyb = table(pd.DataFrame({"名次": hyb["rank"], "雜交種": hyb.germplasm_id, "預測優勢": hyb.pred_adv_vs_env_mean_2021,
                             "跨環境標準差": hyb.pred_sd_across_envs, "最差環境優勢": hyb.pred_worst_env_adv,
                             "實測 BLUE": hyb.YLD_blue_observed, "可靠度": hyb.YLD_rel}),
-              fmt={"預測優勢": 3, "跨環境標準差": 3, "最差環境優勢": 3, "實測 BLUE": 2, "可靠度": 2}, num=["名次"], key=["雜交種"])
+              fmt={"預測優勢": 3, "跨環境標準差": 3, "最差環境優勢": 3, "實測 BLUE": 2, "可靠度": 2}, num=["名次"], key=["雜交種"], tight=True)
 s_combo = ""
 if len(combos):
     t = table(pd.DataFrame({"名次": range(1, len(combos) + 1), "自交系（親本 1）": combos.parent1, "測交種（自交系，親本 2）": combos.tester, "預測產量": combos.YLD_pred,
@@ -182,7 +200,7 @@ if len(combos):
                "先以小規模、多地點試種確認，再決定是否擴大。"],
               "這些組合從未種過，完全由兩個親本的基因型推算，是三份名單中不確定性最高的一份。選拔指數的比較對象與表 8 不同，兩表分數不可互比。")
     s_combo = f"""<section><h2>表 10　從未配過、最值得嘗試的新組合（前 {len(combos)} 名）</h2>{g}{t}
-<p class="sub">兩個親本都是自交系：「自交系」為待評估的親本，「測交種」為固定搭配的自交系親本。以兩者的基因型合成雜交種基因型後預測；只在同一家系曾配過的測交種中尋找，避免跨雜種優勢群外推。單位：產量 Mg/ha、含水量 %、散粉期為天數。</p>{note}</section>"""
+<p class="sub">兩個親本都是自交系：「自交系」為待評估的親本，「測交種」為固定搭配的自交系親本。以兩者的基因型合成雜交種基因型後預測；只在同一家系曾配過的測交種中尋找，避免跨雜種優勢群外推。單位：產量 Mg/ha、含水量 %、散粉期為天數。</p>{note}__ACC__</section>"""
 
 m2 = cv1.get("M2 +G×E 環境互動")
 g_sum = guide(["<b>表 1</b>：先確認資料規模。雜交種與試驗環境越多，預測的依據越充足。",
@@ -210,8 +228,8 @@ g_line = guide(["先用<b>選拔指數</b>選出前 10 名左右。"]
                + (["看<b>預測優勢</b>是否夠高，正值代表高於全部自交系平均。",
                    "看<b>最差環境優勢</b>，正值或接近 0 比較安全。",
                    "兩個自交系差不多時，選<b>跨環境標準差</b>小的。"] if has_env(lines) else
-                  ["看<b>產量育種值</b>與<b>含水量育種值</b>，確認高分來自高產或低含水量。", "兩個自交系差不多時，選<b>可靠度</b>高的。"]),
-               "選拔指數是產量與含水量合計的總分；產量越高、含水量越低，分數越高。散粉期育種值為負代表較早開花。")
+                  ["看<b>產量育種值</b>與<b>含水量育種值</b>，確認高分來自哪個性狀。", "兩個自交系差不多時，選<b>可靠度</b>高的。"]),
+               f"選拔指數是多個性狀合計的總分；{prefer}，分數越高。散粉期育種值為負代表較早開花。")
 g_hyb = guide(["先用<b>預測優勢</b>選出前 10 名左右。",
                "看<b>最差環境優勢</b>，正值代表在每個目標環境都預期高於平均。",
                "看<b>跨環境標準差</b>，數值小的適合廣泛推廣，數值大的只適合特定地點。",
@@ -219,21 +237,162 @@ g_hyb = guide(["先用<b>預測優勢</b>選出前 10 名左右。",
               "名次相近的雜交種差距很小，不必計較前後"
               + (f"；此模型對新自交系的環境內準確度 r 為 {m2:.2f}，適合用來縮小試驗名單。" if m2 is not None else "。"))
 
+
+# ---- 圖表解讀（說明表 A–P）：緊接在對應的圖表後面。標「示意」者為虛構數字，其餘由結果檔計算 ----
+def info(letter, title, columns, rows, widths, **kw):
+    return table(pd.DataFrame(rows, columns=columns), f"說明表 {letter}　{title}", key=[columns[0]], widths=widths, **kw)
+
+
+m_yld = newcv[newcv.trait == "YLD"].set_index("model")
+gx21 = gx[~gx.scheme.str.startswith("CV1")].set_index("model").r_within_env
+f2 = lambda s, k: num_s(s[k]).lstrip("+") if k in s else "—"
+ex_line, ex_tester = (hyb.parent1.iloc[0], hyb.tester.iloc[0]) if len(hyb) else ("（自交系）", "（測交種）")
+
+i_a = info("A", "材料名稱與用途", ["名稱", "定義", "用途", "本報告的例子"], [
+    ("自交系", "經多代自交，成對的染色體幾乎相同", "作為親本。植株較弱、產量低，通常不直接量產", ex_line),
+    ("親本", "指「角色」：用來雜交的父本或母本", "本報告的兩個親本都是自交系", f"{ex_line}、{ex_tester}"),
+    ("測交種", "固定與許多自交系雜交的親本，本身也是自交系", "讓各自交系在相同條件下比較", ex_tester),
+    ("雜交種（F1）", "兩個自交系雜交的後代", "農民種植、收穫的商業種子", f"{ex_line}/{ex_tester}")], [16, 33, 31, 20])
+lead = next((r for t in ["YLD", "DTA", "PH"] for r in gw.get(t, {}).get("top_regions", [])[:1]), None)
+i_b = info("B", "SNP 的判讀", ["項目", "說明"], [
+    ("外觀（示意）", "品系甲 …CTAGTCA…；品系乙 …CTAATCA…。只有第 4 個鹼基不同（G 與 A），該位置就是一個 SNP。"),
+    *([("名稱", f"{lead['lead_snp']} 表示第 {lead['chrom']} 號染色體、第 {lead['lead_pos']:,} 個鹼基，約 {lead['lead_pos'] / 1e6:.1f} Mb（1 Mb＝100 萬個鹼基）。")] if lead else []),
+    ("0／1／2", "帶有幾份非參考對偶基因。例如參考為 A、非參考為 G：AA＝0、AG＝1、GG＝2。"),
+    ("與基因的關係", "基因是一段有功能的 DNA；SNP 只是一個位置，可能在基因內或基因外，用來指出附近可能有重要基因。"),
+    ("用途", "比較親緣關係、尋找基因位置（圖 1）、預測未試驗材料的表現（圖 2、圖 3）。")], [18, 82])
+i_c = info("C", "以親本基因型合成雜交種（示意）", ["位置", "自交系（親本 1）", "測交種（親本 2）", "計算", "雜交種"], [
+    ("SNP 1", "GG＝2", "AA＝0", "(2＋0)÷2", "AG＝1"), ("SNP 2", "GG＝2", "GG＝2", "(2＋2)÷2", "GG＝2"), ("SNP 3", "AA＝0", "AA＝0", "(0＋0)÷2", "AA＝0")],
+    [14, 23, 23, 20, 20])
+p_basic = f"""<section><h2>閱讀基礎　材料名稱與基因型</h2>
+{guide(["看到材料代號時，用<b>說明表 A</b> 分辨它是親本還是雜交種；代號中的「/」前後為兩個親本。", "看到 SNP 編號時，用<b>說明表 B</b> 換算染色體位置。", "想了解表 10 的新組合如何產生，看<b>說明表 C</b>。"])}
+{i_a}{i_b}{i_c}<p class="sub">自交系成對的染色體相同，傳給後代的內容固定，因此能準確算出雜交種的基因型。若以雜交種作為親本，每株後代都不同，此算法不適用，目前流程也不支援。</p></section>"""
+
+m = ing["markers_full"]; bonf = -math.log10(.05 / m)
+i_d = info("D", "座標軸與門檻", ["位置", "代表什麼", "如何判讀"], [
+    ("橫軸（X）", "SNP 在染色體上的位置", "1–10 為玉米的 10 條染色體；同一條內越往右，位置編號越大"),
+    ("縱軸（Y）", "−log10(P)，即關聯的證據強度", "越高越不像巧合；每增加 1，P 值縮小為十分之一"),
+    ("縱軸＝2", "P＝0.01", "若無真實關聯，平均每 100 次檢定仍會出現 1 次；圖上從此值開始畫"),
+    ("縱軸＝4", "P＝0.0001", "平均每 1 萬次檢定出現 1 次"),
+    (f"紅色虛線＝{bonf:.1f}", f"P＝0.05 ÷ {m:,}（Bonferroni 門檻）", f"同時檢定 {m:,} 個 SNP，單靠巧合也會出現許多高點，因此門檻須非常嚴格")], [18, 34, 48])
+i_e = info("E", "為何高峰會成排出現：連鎖不平衡（示意）", ["品系", "鄰近 SNP 1", "鄰近 SNP 2", "真正影響株高的基因", "鄰近 SNP 3", "遠處 SNP", "株高"], [
+    ("甲", "G", "T", "高", "C", "A", "高"), ("乙", "G", "T", "高", "C", "G", "高"), ("丙", "A", "C", "矮", "T", "A", "矮"), ("丁", "A", "C", "矮", "T", "G", "矮")],
+    [10, 14, 14, 22, 14, 13, 13], tight=True)
+rows = []
+for t, s in gw.items():
+    f = f"{OUT}/gwas_regions_{t}.csv"
+    if not os.path.exists(f): continue
+    r = pd.read_csv(f)
+    if r.empty: continue
+    L = (r.end - r.start) / 1e6
+    rows.append((s["trait"], len(r), f"{L.median():.2f} Mb", f"{L.max():.1f} Mb", int((L == 0).sum()), int(r.level.str.startswith("強").sum())))
+i_f = info("F", "候選區段的大小與證據", ["性狀", "區段數", "大小中位數", "最大", "僅含單一位置", "證據強的區段"], rows, [18, 14, 18, 14, 18, 18],
+           num=["區段數", "大小中位數", "最大", "僅含單一位置", "證據強的區段"]) if rows else ""
+p_f1 = f"""<section><h2>圖 1 的解讀</h2>
+{guide(["先用<b>說明表 D</b> 確認縱軸數值代表的證據強度。", "看到成排的高峰時，視為<b>一個區域的訊號</b>，不是許多個基因。", "要深入研究時，優先查看<b>說明表 F</b> 中「證據強的區段」。" if i_f else ""])}
+{i_d}{i_e}<p class="sub">位置相近的 SNP 通常整段一起遺傳。鄰近的 SNP 1–3 本身不影響株高，但與真正的基因一起傳遞，因此同樣呈現關聯；遠處的 SNP 則沒有。距離基因越近，關聯通常越強，所以排成高峰。<b>最高點不一定就是真正的基因</b>，只表示基因可能在附近。</p>
+{i_f}{'<p class="sub">合併方式：以最顯著的 SNP 為中心，左右各 2 Mb 內達標（FDR &lt; 1%）的 SNP 併為一段，因此一段最大約 4 Mb。FDR 門檻較紅線寬鬆，所以部分區段的點低於紅線。「證據強」指經基因組控制（GC）校正後 P 值仍小於 0.0001。區段數不等於基因數。</p>' if i_f else ''}</section>"""
+
+rows = [(k, d, m_yld.r_overall[k], m_yld.r_within_tester[k]) for k, d in [
+    ("測交種平均", "只看測交種，完全不用自交系的基因型"), ("GBLUP", "加入基因型"), ("RKHS", "加入基因型，並考慮非線性關係")] if k in m_yld.index]
+i_g = info("G", "整體 r 與同測交種內 r 的差別（產量）", ["模型", "使用的資訊", "整體 r", "同測交種內 r"], rows, [22, 42, 16, 20], fmt={"整體 r": 2, "同測交種內 r": 2})
+i_h = info("H", "各預測模型的差別", ["模型", "如何預測", "特性"], [
+    ("測交種平均", "以同一測交種的平均值作為預測", "比較基準，無法區分自交系"),
+    ("rrBLUP", "估計每個 SNP 的效應值，再依基因型加總", "可看出各 SNP 的貢獻；效應值會往 0 壓縮，避免把巧合當成規律"),
+    ("GBLUP", "依品系間的基因體相似度，參考相近材料的表現", "理論上與 rrBLUP 等價，計算較快；表 8、表 10 採用"),
+    ("RKHS", "同樣依相似度預測，但相似度以非線性方式計算", "可部分反映 SNP 之間的組合效應，但無法指出是哪些基因"),
+    ("LightGBM", "以許多決策樹逐步修正預測誤差", "可學習非線性關係，較難解釋原因")], [17, 41, 42])
+p_f2 = f"""<section><h2>圖 2 的解讀</h2>
+{guide(["選自交系時，看<b>同測交種內 r</b>，不要引用整體 r。", "用<b>說明表 G</b> 比較「測交種平均」與其他模型，差距就是基因型帶來的預測力。", "名單以 GBLUP 計算，請以 <b>GBLUP</b> 的 r 判斷可信度，不要引用較高的 RKHS。"])}
+{i_g}<p class="sub"><b>同測交種內 r</b>：只在配同一個測交種的雜交種之間，比較預測與實測的一致程度。每組至少 20 個雜交種，各組分別計算後依數量加權平均。測交種本身的強弱會影響產量，混在一起計算的整體 r 可能只反映「哪個測交種較好」，不代表能分辨自交系的優劣。</p>
+{i_h}</section>"""
+
+has21 = lambda k: f"{f2(cv1, k)}／{f2(gx21, k)}"
+i_i = info("I", "藍色與橘色模型的差別", ["顏色", "使用的資料", "最早可預測的時間", "用途"], [
+    ("藍色", "基因型＋環境（含當季天氣）", "播種前，但天氣須改用歷年平均或季節預報", "決定要種哪些材料"),
+    ("橘色", "再加入當季的株高、穗位高、開花天數、株數", "開花期、完成季中量測之後", "收穫前更新產量預測，決定優先保留的材料")], [12, 34, 30, 24])
+i_j = info("J", "兩種驗證方式的差別", ["項目", "左圖：CV1（新自交系 × 已試驗環境）", "右圖：預測 2021（新年度、新環境）"], [
+    ("回答的問題", "新育成的材料，在已試驗過的環境表現如何？", "現有材料到了新年度、新環境，表現如何？"),
+    ("驗證方法", "自交系分 5 份，輪流保留一份的全部資料作為考題", "以 2018–2020 年訓練，預測 2021 年，再與實測比較"),
+    ("模型未見過", "自交系", "年度與環境"),
+    ("對應決策", "哪些新材料值得試種", "下一年度推廣哪些材料")], [16, 42, 42])
+i_k = info("K", "M0–M3：逐級加入資料", ["模型", "加入的資料", "可回答的問題", "環境內 r（左圖／右圖）"], [
+    ("M0", "測交種＋測交種 × 環境", "哪個測交種在此環境較好", has21("M0 測交種×環境")),
+    ("M1", "＋基因型", "哪個自交系整體較好", has21("M1 +基因型(G)")),
+    ("M2", "＋基因型 × 環境（G×E）", "哪個自交系在這種環境較好；表 9 採用", has21("M2 +G×E 環境互動")),
+    ("M3", "＋季中輔助性狀", "依當季生長狀況，哪個材料較可能高產", has21("M3 +季中輔助性狀(表型體學)"))], [10, 28, 38, 24], num=["環境內 r（左圖／右圖）"])
+p_f3 = f"""<section><h2>圖 3 的解讀</h2>
+{guide(["先用<b>說明表 J</b> 確認要回答的問題，決定看左圖或右圖。", "再用<b>說明表 I</b> 確認目前時間點能使用的模型。", "用<b>說明表 K</b> 看每加入一種資料後 r 增加多少，判斷該資料是否值得收集。"])}
+{i_i}{i_j}{i_k}<p class="sub"><b>環境內 r</b>：只在同一地點、同一年度內，比較預測與實測的一致程度，各環境計算後依資料量加權平均。肥沃地點的產量原本就高，若混在一起計算，只要猜對地點好壞 r 就會偏高，對選材料沒有幫助。2021 年的實測產量只用來驗證，沒有用於訓練。</p></section>"""
+
+def read_cols(d, base):
+    """目標環境三欄的說明"""
+    return [("預測優勢", f"{n_env} 個目標環境平均，比{base}平均多幾 Mg/ha", "越高越好；負值代表低於平均"),
+            ("跨環境標準差", "優勢在各環境之間的起伏", "越小越穩定"),
+            ("最差環境優勢", "表現最差的那一個環境中的優勢", "正值代表每個環境都預期高於平均")] if has_env(d) else []
+
+
+i_col8 = info("L", "表 8 各欄位的意思", ["欄位", "意思", "如何判斷"], [
+    ("產量育種值", "遺傳潛力比基準多或少幾 Mg/ha", "越高越好"),
+    ("含水量育種值", "收穫時比基準濕或乾幾個百分點", "越低越好，可節省烘乾成本"),
+    ("散粉期育種值", "比基準晚或早幾天散粉", "負值為較早，依當地生長季判斷"),
+    ("可靠度", "產量育種值有多少資料支持（0–1）", "越高越可信，但不是成功機率"),
+    ("選拔指數", "多個性狀合計的總分，決定名次", "越高越好"),
+    ("已試雜交種", "以此自交系為親本、實際在田間種過的雜交種數", "越多，資料越充足"),
+    *read_cols(lines, "全部自交系")], [19, 47, 34], tight=True)
+allf = f"{OUT}/ranking_lines_all.csv"; i_idx = ""
+if os.path.exists(allf) and used and len(lines) >= 2:
+    al = pd.read_csv(allf).set_index("parent1"); ex = lines.parent1.head(2)
+    zs = {t: (al[f"{t}_g"] - al[f"{t}_g"].mean()) / al[f"{t}_g"].std() for _, t, _ in used}
+    signed = lambda v: ("−" if v < 0 else "") + f"{abs(v):.2f}"
+    calc = lambda x: " ＋ ".join(f"({w:g})×({zs[t][x]:.2f})".replace("-", "−") for w, t, _ in used)
+    i_idx = info("M", "選拔指數計算範例（前兩名）", ["自交系", *[f"z({n})" for _, _, n in used], "計算", "選拔指數"],
+                 [(x, *[signed(zs[t][x]) for _, t, _ in used], calc(x), signed(sum(w * zs[t][x] for w, t, _ in used))) for x in ex],
+                 [24, *[36 / len(used) / 1.5] * len(used), 52 - 24 / len(used) * (len(used) - 1) / 2, 14], num=[f"z({n})" for _, _, n in used] + ["選拔指數"])
+    i_idx += ('<p class="sub">各性狀單位不同，須先換算為 z（比全部自交系平均高或低幾個標準差）才能相加。權重的正負代表越高或越低越好，數字大小代表重要性，'
+              '由育種人員依市場需求在網站上設定，不在 Excel 資料檔中填寫；Excel 只需提供性狀的實測值。</p>')
+rel = lines.YLD_rel.iloc[0] if len(lines) else None
+i_rel = info("N", "可靠度如何計算", ["項目", "說明"], [
+    ("公式", "可靠度＝1 −（估計誤差的變異 ÷ 遺傳變異）"),
+    *([("例子", f"第 1 名 {lines.parent1.iloc[0]}：估計誤差約占遺傳變異的 {1 - rel:.2f}，可靠度＝1 − {1 - rel:.2f}＝{rel:.2f}")] if rel is not None and not pd.isna(rel) else []),
+    ("提高的因素", "遺傳率較高、本身的雜交種有田間資料、親緣相近的材料也有田間資料"),
+    ("與 r 的差別", "可靠度是模型自行估計的把握；r 是與實測比較的結果。判斷模型準不準，請看 r"),
+    ("注意", "取該自交系各雜交種中最高的可靠度，數值可能略為偏高")], [18, 82], tight=True)
+p_line = f"""<section><h2>表 8 的解讀</h2>
+{guide(["用<b>說明表 L</b> 確認欄位的好壞方向；含水量是越低越好。", "比較前幾名時，用<b>說明表 M</b> 看高分來自哪個性狀。" if i_idx else "", "<b>已試雜交種</b>為真實田間試驗；" + ("<b>右側三欄</b>為電腦配對的預測，沒有實際種植。" if has_env(lines) else "其餘為模型估計。")])}
+{i_col8}{i_idx}{i_rel}</section>"""
+i_col9 = info("O", "表 9 各欄位的意思", ["欄位", "意思", "如何判斷"], [
+    ("預測優勢", f"{n_env} 個目標環境平均，比該環境所有雜交種平均多幾 Mg/ha", "越高越好"),
+    ("跨環境標準差", "優勢在各環境之間的起伏", "越小越穩定"),
+    ("最差環境優勢", "表現最差的那一個環境中的優勢", "正值較安全；負值代表在該環境低於平均"),
+    ("實測 BLUE", "實際種植並扣除環境影響後的平均產量", "與預測優勢都高時最有把握"),
+    ("可靠度", "估計有多少資料支持（0–1）", "越高越可信，但不是成功機率")], [19, 49, 32], tight=True)
+gb = m_yld.r_within_tester.get("GBLUP")
+i_acc = info("P", "三份名單的依據與可信度", ["名單", "本身有無田間資料", "決定名次的方式", "目標環境預測", "相關驗證準確度 r（產量）"], [
+    ("表 8 自交系", "有（其雜交種）", "GBLUP 選拔指數", "參考欄" if has_env(lines) else "無", f"同測交種內 {gb:.2f}" if gb is not None else "—"),
+    ("表 9 雜交種", "有", "M2 預測優勢", "決定名次", f"環境內 {f2(cv1, 'M2 +G×E 環境互動')}；新年度 {f2(gx21, 'M2 +G×E 環境互動')}"),
+    ("表 10 新組合", "沒有，只由親本推算", "GBLUP 選拔指數", "參考欄" if has_env(combos) else "無",
+     (f"同測交種內 {gb:.2f}；" if gb is not None else "") + f"參考欄：環境內 {f2(cv1, 'M2 +G×E 環境互動')}")], [16, 20, 20, 15, 29], tight=True) if len(combos) else ""
+
+
 html = f"""<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>數位育種預測分析報告 {escape(PRID)}</title><style>{CSS}</style></head><body>
 <h1>數位育種預測分析報告</h1>
 <p class="sub">產出時間 {datetime.now(TW):%Y-%m-%d %H:%M}（台灣時間）　｜　由 Google Cloud Run Job 自動執行</p>
 {g_sum}{scale}{t_gwas}{t_gp}{t_gxe}{t_rank}
 <section><h2>名詞解釋</h2>{g_terms}{t_terms}</section>
+{p_basic}
 <section><h2>圖 1　全基因組關聯分析（GWAS）</h2>{g_f1}{figure("fig1_gwas_manhattan", "三個性狀的 GWAS Manhattan 圖")}
 <p class="sub">每一點為一個 SNP；紅色虛線為 Bonferroni 顯著門檻。標註為訊號最強的 3 個區段：附近有已知基因時標基因名稱，否則標染色體位置。深淺藍色只用來區分相鄰染色體。LOCO 混合模型；{ing['markers_full']:,} 個 SNP × {max(s['n'] for s in gw.values()):,} 個雜交種，只畫 P &lt; 0.01 的點。</p></section>
+{p_f1}
 <section><h2>圖 2　基因組預測準確度</h2>{g_f2}{figure("fig2_gp_accuracy", "各性狀與模型的預測準確度長條圖")}
 <p class="sub">以自交系分組的 5 折交叉驗證，模擬預測從未試驗過的新自交系。「測交種平均」為只用測交種平均值的基準模型，無法區分同測交種內的品系，因此只列在表中。</p>{t1}</section>
+{p_f2}
 <section><h2>圖 3　基因型×環境交互作用（G×E）模型比較</h2>{g_f3}{figure("fig3_gxe_models", "G×E 模型準確度比較長條圖")}
 <p class="sub">M0–M3 為脊迴歸，逐步加入各層資料；橘色加入季中輔助性狀（株高、穗位高、開花天數、株數）。<b>使用限制：</b>(1) 藍色模型的環境資料包含當季實際天氣，播種前使用時須改用歷年平均或天氣預報，準確度可能較低。(2) 右圖的 {gxm['forward_test_records']:,} 筆測試資料中，只有 {gxm['forward_new_line_records']:,} 筆來自訓練資料沒有的新自交系，因此不能代表「新材料種在新環境」的準確度。</p>{t2}</section>
-<section><h2>表 8　建議優先試驗的自交系（前 {len(lines)} 名）</h2>{g_line}{t_line}
-<p class="sub">選拔指數＝z(產量育種值) - 0.5·z(含水量育種值)。育種值為相對值，單位：產量 Mg/ha、含水量 %、散粉期為天數。名次為全部自交系的排序，散粉期過晚者不列出，因此名次可能跳號。</p>{line_note}</section>
-<section><h2>表 9　目標環境預測表現最佳的雜交種（前 {len(hyb)} 名）</h2>{g_hyb}{t_hyb}
-<p class="sub">預測優勢＝比該環境所有雜交種平均多幾 Mg/ha（{len(rk['target_envs_2021'])} 個目標環境平均）；最差環境優勢＝表現最差的環境中的優勢。</p></section>
-{s_combo}</body></html>"""
+{p_f3}
+<section><h2>表 8　建議優先試驗的自交系（前 {len(lines)} 名）</h2>{g_line}{sel_line}{t_line}
+<p class="sub">育種值為相對值，單位：產量 Mg/ha、含水量 %、散粉期為天數。名次為全部自交系的排序，散粉期過晚者不列出，因此名次可能跳號。</p>{line_note}</section>
+{p_line}
+<section><h2>表 9　目標環境預測表現最佳的雜交種（前 {len(hyb)} 名）</h2>{g_hyb}{t_hyb}{i_col9}</section>
+{s_combo.replace("__ACC__", i_acc)}</body></html>"""
 HTML(string=html, base_url=f"{OUT}/").write_pdf(f"{OUT}/report.pdf", pdf_tags=True)
 print("report done", os.path.getsize(f"{OUT}/report.pdf"), flush=True)
