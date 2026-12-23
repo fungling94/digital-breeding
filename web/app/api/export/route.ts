@@ -1,5 +1,5 @@
 import { isSignedIn } from "@/lib/session";
-import { rankingRows, resolveRunSet, type RankKind } from "@/lib/data";
+import { parseWeights, rankingRows, resolveRunSet, type RankKind } from "@/lib/data";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +20,7 @@ export async function GET(req: Request) {
     untestedOnly: u.searchParams.get("untested") === "1",
     floweringOk: u.searchParams.get("fok") === "1",
     limit: 100000,
+    weights: parseWeights((k) => u.searchParams.get(k)),
   });
   const cols = rows.columns?.map((c) => c.name) ?? Object.keys(rows[0] || {});
   const body = "\ufeff" + [cols.join(","), ...rows.map((r) => cols.map((c) => cell((r as Record<string, unknown>)[c])).join(","))].join("\n");
