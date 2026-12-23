@@ -178,10 +178,32 @@ export async function testerEffects(rankRun: string) {
 
 export type RankKind = "hybrid" | "line" | "combo";
 
-export async function rankingRows(kind: RankKind, rankRun: string, opts: { tester?: string; untestedOnly?: boolean; floweringOk?: boolean; limit?: number }) {
+/** 選拔指數權重：與雲端流程 src/s6_rank.py 相同算法——各性狀先標準化（z 分數）再加權相加；
+ *  開花期限制＝散粉期不晚於族群中位數 + dtaMax 天。預設值即雲端流程（與 PDF 報告）使用的設定。 */
+export type Weights = { yld: number; moi: number; dta: number; ph: number; dtaMax: number };
+export const DEFAULT_WEIGHTS: Weights = { yld: 1, moi: -0.5, dta: 0, ph: 0, dtaMax: 2 };
+export const WEIGHT_KEYS = { yld: "wy", moi: "wm", dta: "wd", ph: "wp", dtaMax: "dmax" } as const;
+
+export function parseWeights(get: (k: string) => string | null | undefined): Weights {
+  const w = { ...DEFAULT_WEIGHTS };
+  for (const [k, q] of Object.entries(WEIGHT_KEYS) as [keyof Weights, string][]) {
+    const raw = get(q);
+    if (raw === null || raw === undefined || raw === "") continue;
+    const v = Number(raw);
+    if (Number.isFinite(v)) w[k] = Math.max(-30, Math.min(30, v));
+  }
+  return w;
+}
+
+export const isDefaultWeights = (w: Weights) =>
+  (Object.keys(DEFAULT_WEIGHTS) as (keyof Weights)[]).every((k) => w[k] === DEFAULT_WEIGHTS[k]);
+
+export async function rankingRows(kind: RankKind, rankRun: string,
+  opts: { tester?: string; untestedOnly?: boolean; floweringOk?: boolean; limit?: number; weights?: Weights }) {
   const sql = await db();
   const lim = opts.limit ?? 50;
   const tester = opts.tester || null;
+  const w = opts.weights ?? DEFAULT_WEIGHTS;
   if (kind === "hybrid") {
     return sql`
       select rank, germplasm_id, parent1_id, tester_id, pred_adv_vs_env_mean, pred_sd_across_envs, pred_worst_env_adv,
@@ -191,21 +213,40 @@ export async function rankingRows(kind: RankKind, rankRun: string, opts: { teste
       order by rank limit ${lim}`;
   }
   if (kind === "line") {
+    // 名次以全部自交系計算（與雲端流程相同），再依篩選條件顯示
     return sql`
-      select rank, germplasm_id, selection_index, yld_g, moi_g, dta_g, ph_g, yld_reliability, n_hybrids, testers,
-             n_env_total, flowering_ok
-      from breeding.ranking_line where run_id = ${rankRun}
-        and (${!opts.floweringOk} or flowering_ok)
-      order by rank limit ${lim}`;
+      with b as (select * from breeding.ranking_line where run_id = ${rankRun}),
+      s as (select avg(yld_g) my, stddev_samp(yld_g) sy, avg(moi_g) mm, stddev_samp(moi_g) sm,
+                   avg(dta_g) md, stddev_samp(dta_g) sd, avg(ph_g) mp, stddev_samp(ph_g) sp,
+                   percentile_cont(0.5) within group (order by dta_g) dmed from b),
+      x as (
+        select b.*, (${w.yld}::float8 * (yld_g - my) / nullif(sy, 0) + ${w.moi}::float8 * (moi_g - mm) / nullif(sm, 0)
+                   + ${w.dta}::float8 * (dta_g - md) / nullif(sd, 0) + ${w.ph}::float8 * (ph_g - mp) / nullif(sp, 0)) as idx,
+               dta_g <= dmed + ${w.dtaMax}::float8 as fok
+        from b, s),
+      r as (select x.*, row_number() over (order by idx desc nulls last, germplasm_id)::int as rk from x)
+      select rk as rank, germplasm_id, idx as selection_index, yld_g, moi_g, dta_g, ph_g, yld_reliability, n_hybrids, testers,
+             n_env_total, fok as flowering_ok
+      from r where (${!opts.floweringOk} or fok)
+      order by rk limit ${lim}`;
   }
   return sql`
-    select row_number() over (order by selection_index desc)::int as rank, parent1_id, tester_id, tested_before,
-           selection_index, yld_pred, dta_pred, ph_pred, moi_pred, flowering_ok
-    from breeding.ranking_combo where run_id = ${rankRun}
-      and (${tester}::text is null or tester_id = ${tester})
+    with b as (select * from breeding.ranking_combo where run_id = ${rankRun}),
+    s as (select avg(yld_pred) my, stddev_samp(yld_pred) sy, avg(moi_pred) mm, stddev_samp(moi_pred) sm,
+                 avg(dta_pred) md, stddev_samp(dta_pred) sd, avg(ph_pred) mp, stddev_samp(ph_pred) sp,
+                 percentile_cont(0.5) within group (order by dta_pred) dmed from b),
+    x as (
+      select b.*, (${w.yld}::float8 * (yld_pred - my) / nullif(sy, 0) + ${w.moi}::float8 * (moi_pred - mm) / nullif(sm, 0)
+                 + ${w.dta}::float8 * (dta_pred - md) / nullif(sd, 0) + ${w.ph}::float8 * (ph_pred - mp) / nullif(sp, 0)) as idx,
+             dta_pred <= dmed + ${w.dtaMax}::float8 as fok
+      from b, s)
+    select row_number() over (order by idx desc nulls last, parent1_id, tester_id)::int as rank, parent1_id, tester_id, tested_before,
+           idx as selection_index, yld_pred, dta_pred, ph_pred, moi_pred, fok as flowering_ok
+    from x
+    where (${tester}::text is null or tester_id = ${tester})
       and (${!opts.untestedOnly} or tested_before = false)
-      and (${!opts.floweringOk} or flowering_ok)
-    order by selection_index desc limit ${lim}`;
+      and (${!opts.floweringOk} or fok)
+    order by idx desc nulls last, parent1_id, tester_id limit ${lim}`;
 }
 
 /** 前 N 名雜交種 × 各目標環境的預測值（G×E 熱圖用） */
