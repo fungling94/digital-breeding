@@ -16,7 +16,7 @@ export async function GET(req: Request) {
   }
   const sql = await db();
   const [r] = await sql<{ report_path: string | null; figure_paths: string[] | null }[]>`
-    select report_path, figure_paths from breeding.pipeline_run where run_id = ${run}`;
+    select report_path, figure_paths from breeding.pipeline_run where run_id = ${run} and project_id is null`;
   const path = `${run}/${file}`;
   // 雲端流程記錄的 report_path 含 bucket 前綴（breeding-reports/<run>/report.pdf），figure_paths 不含；兩種都接受
   const strip = (p: string | null) => (p || "").replace(/^breeding-reports\//, "");

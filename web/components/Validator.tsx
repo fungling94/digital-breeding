@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { DATASETS, TEMPLATE, type DatasetSpec } from "@/lib/templates";
 
 type Issue = { level: "error" | "warn" | "ok"; msg: string };
@@ -7,7 +8,10 @@ type FileState = {
   name: string; size: number; kind: "csv" | "vcf" | "other";
   hdr: string[]; rows: string[][]; dsId: string | null; map: Record<string, number>;
   vcf?: { samples: number; sites: number };
+  file: File;
 };
+/** 專案模式：檢核後可把檔案上傳到這個專案；existing 為專案內已有的資料集 */
+type ProjectMode = { id: string; busy: boolean; existing: { dataset: string; format: string }[] };
 
 // ---------- CSV 解析（支援雙引號、逗號或 Tab 分隔） ----------
 function parseCSV(text: string): string[][] {
@@ -35,6 +39,19 @@ function parseCSV(text: string): string[][] {
 }
 
 const norm = (s: string) => s.trim().toLowerCase().replace(/^\ufeff/, "");
+/** Excel 在繁體中文 Windows 存的 CSV 可能是 Big5；不是合法 UTF-8 時改用 Big5 解讀 */
+async function readText(file: File): Promise<string> {
+  const buf = await file.arrayBuffer();
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(buf); } catch { return new TextDecoder("big5").decode(buf); }
+}
+
+/** 小區觀測表中，不屬於標準欄位、而且內容是數值的欄位就是性狀 */
+function traitColumns(f: FileState): string[] {
+  const used = new Set(Object.values(f.map));
+  return f.hdr.filter((h, i) => h && !used.has(i) && f.rows.some((r) => (r[i] ?? "").trim() !== "")
+    && f.rows.every((r) => checkType("num", (r[i] ?? "").trim())));
+}
+
 const realCols = (d: DatasetSpec) => d.cols.filter((c) => !c[0].endsWith("…"));
 
 function mapColumns(d: DatasetSpec, hdr: string[]): Record<string, number> {
@@ -133,9 +150,7 @@ function validate(f: FileState, all: FileState[]): Issue[] {
     if (noParent) out.push({ level: "error", msg: `${noParent} 個雜交種缺少母本或父本（測交種），無法由親本基因型推算雜交種基因型。` });
   }
   if (d.id === "plots") {
-    const used = new Set(Object.values(f.map));
-    const traitCols = f.hdr.map((h, i) => ({ h, i })).filter((x) => !used.has(x.i));
-    const numeric = traitCols.filter((x) => f.rows.every((r) => checkType("num", (r[x.i] ?? "").trim())));
+    const numeric = traitColumns(f).map((h) => ({ h }));
     if (!numeric.length) out.push({ level: "error", msg: "沒有可用的性狀欄（至少需一個數值性狀，例如 YLD_t_ha）。" });
     else out.push({ level: "ok", msg: `性狀欄：${numeric.map((x) => x.h).join("、")}` });
     const tr = all.find((x) => x.dsId === "traits");
@@ -157,22 +172,26 @@ function validate(f: FileState, all: FileState[]): Issue[] {
   return out;
 }
 
-export function Validator() {
+export function Validator({ project }: { project?: ProjectMode }) {
+  const router = useRouter();
+  const [sending, setSending] = useState("");
+  const [uploadMsg, setUploadMsg] = useState<{ err: boolean; text: string } | null>(null);
   const [files, setFiles] = useState<FileState[]>([]);
   const [over, setOver] = useState(false);
 
   const addFiles = useCallback(async (list: FileList | File[]) => {
     const add: FileState[] = [];
+    setUploadMsg(null);
     for (const file of Array.from(list)) {
-      if (/\.gz$|\.zip$/i.test(file.name)) {
-        add.push({ name: file.name, size: file.size, kind: "other", hdr: [], rows: [], dsId: null, map: {} });
+      if (/\.(gz|zip|xlsx?)$/i.test(file.name)) {
+        add.push({ file, name: file.name, size: file.size, kind: "other", hdr: [], rows: [], dsId: null, map: {} });
         continue;
       }
-      const text = await file.text();
+      const text = await readText(file);
       if (/\.vcf$/i.test(file.name) || text.startsWith("##fileformat=VCF")) {
         const lines = text.split("\n");
         const h = lines.find((l) => l.startsWith("#CHROM")) || "";
-        add.push({ name: file.name, size: file.size, kind: "vcf", hdr: [], rows: [], dsId: "genotype", map: {},
+        add.push({ file, name: file.name, size: file.size, kind: "vcf", hdr: [], rows: [], dsId: "genotype", map: {},
           vcf: { samples: Math.max(0, h.split("\t").length - 9), sites: lines.filter((l) => l && !l.startsWith("#")).length } });
         continue;
       }
@@ -181,7 +200,7 @@ export function Validator() {
       const rows = all.slice(1);
       const dsId = detect(file.name, hdr) ?? (rows.length && rows[0].slice(1).every((v) => checkType("012", v.trim())) ? "genotype" : null);
       const d = DATASETS.find((x) => x.id === dsId);
-      add.push({ name: file.name, size: file.size, kind: "csv", hdr, rows, dsId, map: d ? mapColumns(d, hdr) : {} });
+      add.push({ file, name: file.name, size: file.size, kind: "csv", hdr, rows, dsId, map: d ? mapColumns(d, hdr) : {} });
     }
     setFiles((prev) => [...prev.filter((p) => !add.some((a) => a.name === p.name)), ...add]);
   }, []);
@@ -193,15 +212,56 @@ export function Validator() {
       return { ...f, dsId: dsId || null, map: d ? mapColumns(d, f.hdr) : {} };
     }));
 
-  const results = useMemo(() => files.map((f) => ({ f, issues: f.kind === "other" ? [{ level: "error", msg: "壓縮檔請先解壓縮後再上傳（示範版只在瀏覽器內檢核）。" } as Issue] : validate(f, files) })), [files]);
-  const hasVcf = files.some((f) => f.kind === "vcf");
+  const results = useMemo(() => files.map((f) => ({ f, issues: f.kind === "other" ? [{ level: "error", msg: /xls/i.test(f.name.split(".").pop()!) ? "Excel 檔請先另存新檔為「CSV UTF-8（逗號分隔）」再選擇。" : "壓縮檔請先解壓縮後再選擇。" } as Issue]
+    : [...(f.dsId && files.some((x) => x !== f && x.dsId === f.dsId) ? [{ level: "error", msg: "有另一個檔案也是同一種資料集，請只保留一個。" } as Issue] : []), ...validate(f, files)] })), [files]);
+  const existing = project?.existing ?? [];
+  const newGeno = files.find((f) => f.dsId === "genotype");
+  const hasVcf = newGeno ? newGeno.kind === "vcf" : existing.some((x) => x.dataset === "genotype" && x.format === "vcf");
   const required = DATASETS.filter((d) => d.need && !(d.id === "marker_map" && hasVcf));
   const status = (id: string) => {
     const r = results.filter((x) => x.f.dsId === id);
-    if (!r.length) return "missing";
+    if (!r.length) return existing.some((x) => x.dataset === id) ? "saved" : "missing";
     return r.some((x) => x.issues.some((i) => i.level === "error")) ? "error" : "ok";
   };
-  const allOk = files.length > 0 && required.every((d) => status(d.id) === "ok");
+  const allOk = files.length > 0 && required.every((d) => ["ok", "saved"].includes(status(d.id)));
+  const ready = results.filter((x) => x.f.dsId && !x.issues.some((i) => i.level === "error"));
+
+  async function call(method: string, body: unknown) {
+    const res = await fetch(`/api/projects/${project!.id}/datasets`, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok || !j.ok) throw new Error(j.error || `HTTP ${res.status}`);
+    return j;
+  }
+
+  /** 逐檔：壓縮 → 向伺服器取得本專案的上傳連結 → 直接送到 Storage → 登記 */
+  async function upload() {
+    setUploadMsg(null);
+    const done: string[] = [];
+    try {
+      for (const { f } of ready) {
+        setSending(f.name);
+        const text = await readText(f.file);
+        const gz = await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"))).blob();
+        if (gz.size > 50 * 1024 * 1024) throw new Error(`${f.name} 壓縮後仍超過 50 MB，請先減少標記數（例如依連鎖不平衡修剪）`);
+        const format = f.kind === "vcf" ? "vcf" : "csv";
+        const { path, url } = await call("POST", { dataset: f.dsId, format });
+        const put = await fetch(url, { method: "PUT", headers: { "Content-Type": "application/gzip" }, body: gz });
+        if (!put.ok) throw new Error(`${f.name} 上傳失敗（${put.status}）`);
+        await call("PUT", {
+          dataset: f.dsId, format, path, fileName: f.name, size: f.size, rows: f.kind === "vcf" ? f.vcf!.sites : f.rows.length,
+          columnMap: Object.fromEntries(Object.entries(f.map).map(([k, i]) => [k, f.hdr[i]])),
+          traitColumns: f.dsId === "plots" ? traitColumns(f) : [],
+        });
+        done.push(f.name);
+      }
+      setUploadMsg({ err: false, text: `已上傳 ${done.length} 個檔案到本專案。` });
+    } catch (e) {
+      setUploadMsg({ err: true, text: `${e instanceof Error ? e.message : String(e)}${done.length ? `（已完成：${done.join("、")}）` : ""}` });
+    }
+    setFiles((prev) => prev.filter((x) => !done.includes(x.name)));
+    setSending("");
+    router.refresh();
+  }
 
   return (
     <div>
@@ -214,7 +274,7 @@ export function Validator() {
           選擇檔案
           <input type="file" multiple accept=".csv,.tsv,.txt,.vcf" hidden onChange={(e) => e.target.files && addFiles(e.target.files)} />
         </label>
-        <p className="note">檔案只在您的瀏覽器內解析與檢核，不會上傳到伺服器。</p>
+        <p className="note">{project ? "選擇檔案後會先在瀏覽器檢核；按下「上傳到本專案」才會存檔。同一種資料集再次上傳會取代舊檔。" : "檔案只在您的瀏覽器內解析與檢核，不會上傳到伺服器。"}</p>
       </div>
 
       {files.length > 0 && (
@@ -228,16 +288,22 @@ export function Validator() {
                   return (
                     <tr key={d.id}>
                       <td>{d.name}</td>
-                      <td className={s === "ok" ? "ok" : "bad"}>{s === "ok" ? "✓ 通過" : s === "error" ? "✗ 有錯誤" : "— 尚未提供"}</td>
+                      <td className={s === "ok" || s === "saved" ? "ok" : "bad"}>{s === "saved" ? "✓ 專案內已有" : s === "ok" ? "✓ 通過" : s === "error" ? "✗ 有錯誤" : "— 尚未提供"}</td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
             <p className="note">
-              {allOk ? "必要資料集皆已通過檢核，可進入匯入與建模。" : "所有必要資料集通過後才能建模。"}
-              示範版不會把您的檔案寫入資料庫；建模使用資料庫內的 G2F 示範資料。
+              {allOk ? "必要資料集皆已通過檢核。" : "所有必要資料集通過後才能建模。"}
+              {project ? "可以分次上傳，不必一次備齊。" : "本頁只做檢核，不會存檔；要用自己的資料分析，請到「所有專案」開新專案。"}
             </p>
+            {project && (
+              <button className="btn" onClick={upload} disabled={!ready.length || !!sending || project.busy}>
+                {sending ? `上傳中：${sending}` : `上傳到本專案（${ready.length} 個檔案）`}
+              </button>
+            )}
+            {project?.busy && <p className="note">分析執行中，結束後才能更換資料。</p>}
           </div>
           <div className="card">
             <h3>逐檔檢核結果</h3>
@@ -267,6 +333,7 @@ export function Validator() {
           </div>
         </div>
       )}
+      {uploadMsg && <p role="status" className={uploadMsg.err ? "err" : "ok"}>{uploadMsg.text}</p>}
     </div>
   );
 }

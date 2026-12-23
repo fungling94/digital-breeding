@@ -116,7 +116,7 @@ with conn.transaction():
                     (f"{BUCKET}/{report_path}", json.dumps(figs), PRID))
 
 # ---------- 只保留最近 KEEP 次成功執行 ----------
-old = supa.read_sql(conn, """select run_id from breeding.pipeline_run where status = 'succeeded' and run_id <> %s
+old = supa.read_sql(conn, """select run_id from breeding.pipeline_run where status = 'succeeded' and project_id is null and run_id <> %s
                              order by started_at desc offset %s""", (PRID, max(KEEP - 1, 0)))
 for r in old.run_id:
     try:

@@ -27,6 +27,7 @@ export const SUPABASE = {
   poolerPort: Number(env("SUPABASE_POOLER_PORT", "6543")),
   ssl: env("SUPABASE_DB_SSL", "require"),
   reportBucket: "breeding-reports",
+  projectBucket: "breeding-projects",
 };
 
 export const DEMO_LABEL = "示範資料：美國玉米 Genomes to Fields（G2F）公開資料";
