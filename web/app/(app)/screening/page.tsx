@@ -55,7 +55,7 @@ export default async function ScreeningPage({ searchParams }: { searchParams: SP
     analysisSummary(rr),
     gxeMatrix(rr, 20),
   ]);
-  const summ = (meta?.summary || {}) as { h2?: Record<string, number>; n_lines?: number; n_lines_flowering_ok?: number; target_envs_2021?: string[] };
+  const summ = (meta?.summary || {}) as { n_env_distinct?: boolean; h2?: Record<string, number>; n_lines?: number; n_lines_flowering_ok?: number; target_envs_2021?: string[] };
   const base = `run=${encodeURIComponent(cur.id)}`;
   const qs = new URLSearchParams({ run: cur.id, kind, ...(tester ? { tester } : {}), ...(untested ? { untested: "1" } : {}), ...(fok ? { fok: "1" } : {}), ...wq });
   const cellMap = new Map(gxe.cells.map((c) => [`${c.g}|${c.s}`, Number(c.v)]));
@@ -171,7 +171,7 @@ export default async function ScreeningPage({ searchParams }: { searchParams: SP
           )}
           {kind === "line" && (
             <table>
-              <thead><tr><th className="num">排名</th><th>自交系</th><th className="num">選拔指數</th><th className="num">產量育種值</th><th className="num">含水量育種值</th><th className="num">散粉期育種值</th><th className="num">株高育種值</th><th className="num">可靠度</th><th className="num">已試雜交種</th><th>已配測交種</th><th className="num">試驗環境數</th><th>開花期</th></tr></thead>
+              <thead><tr><th className="num">排名</th><th>自交系</th><th className="num">選拔指數</th><th className="num">產量育種值</th><th className="num">含水量育種值</th><th className="num">散粉期育種值</th><th className="num">株高育種值</th><th className="num">可靠度</th><th className="num">已試雜交種</th><th>已配測交種</th><th className="num">{summ.n_env_distinct ? "試驗環境數" : "子代試驗環境數（累加）"}</th><th>開花期</th></tr></thead>
               <tbody>
                 {rows.map((r) => (
                   <tr key={String(r.germplasm_id)}>
@@ -228,6 +228,9 @@ export default async function ScreeningPage({ searchParams }: { searchParams: SP
                   <tr><td>散粉期育種值</td><td>比平均晚或早幾天開花</td><td>負值是早開花，依當地生長季決定</td></tr>
                   <tr><td>可靠度</td><td>1 −（估計的不確定程度 ÷ 原本的遺傳差異）；取該自交系後代中最高者，略偏樂觀</td><td>越高越可信，不是成功機率</td></tr>
                   <tr><td>已試雜交種</td><td>這個自交系在 G2F 資料中真的種過、有田間實測的雜交組合數</td><td>越多，資料越充足</td></tr>
+                  <tr><td>{summ.n_env_distinct ? "試驗環境數" : "子代試驗環境數（累加）"}</td><td>{summ.n_env_distinct
+                    ? "這個自交系的雜交後代合計種過幾個不同的試驗環境（地點 × 年，已排除品管剔除的環境）"
+                    : "把各雜交後代種過的環境數相加；同一環境若有兩個後代都種過會算兩次，所以不等於不同環境的個數。下一次執行分析後會改為不重複的環境數"}</td><td>越多，育種值越有依據</td></tr>
                   <tr><td>開花期</td><td>散粉期育種值是否超過「族群中位數 + 上限天數」；過晚者可能來不及在霜害前成熟、收穫偏濕</td><td>「符合」者才列入建議</td></tr>
                 </tbody>
               </table>
