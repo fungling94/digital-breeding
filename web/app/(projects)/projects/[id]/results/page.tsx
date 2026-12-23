@@ -23,6 +23,9 @@ export default async function ResultsPage({ params, searchParams }: { params: Pr
   const main = res.traits.filter((t) => res.weights[t.id] !== undefined);
   const label = (id: string) => { const t = res.traits.find((x) => x.id === id); return t ? `${t.name}${t.unit ? `（${t.unit}）` : ""}` : id; };
   const d = res.data;
+  const compared = res.traits.filter((t) => t.models && t.models.length > 1);
+  const models = [...new Set(compared.flatMap((t) => t.models!.map((m) => m.model)))];
+  const reps = compared[0]?.cv_reps ?? 4;
   return (
     <>
       <div className="filters">
@@ -66,19 +69,52 @@ export default async function ResultsPage({ params, searchParams }: { params: Pr
         <h2>各性狀的預測準確度</h2>
         <div className="card scroll">
           <table>
-            <thead><tr><th>性狀</th><th className="num">訓練材料</th><th className="num">試驗數</th><th className="num">基因組遺傳率</th><th className="num">預測準確度 r</th><th className="num">顯著標記數</th></tr></thead>
+            <thead><tr><th>性狀</th><th className="num">訓練材料</th><th className="num">試驗數</th><th className="num">基因組遺傳率</th><th>採用模型</th><th className="num">預測準確度 r</th><th className="num">顯著標記數</th></tr></thead>
             <tbody>
               {res.traits.map((t) => (
                 <tr key={t.id}>
                   <td><b>{label(t.id)}</b>{t.skipped && <div className="small bad">{t.skipped}</div>}</td>
                   <td className="num">{int(t.n)}</td><td className="num">{t.n_env}</td><td className="num">{num(t.h2)}</td>
-                  <td className="num">{t.cv_r === null ? "—" : `${num(t.cv_r)} ± ${num(t.cv_sd)}`}</td><td className="num">{t.n_sig === null ? "—" : int(t.n_sig)}</td>
+                  <td>{t.skipped ? "—" : t.model ?? "GBLUP"}</td>
+                  <td className="num">{t.cv_r === null ? "—" : `${num(t.cv_r)}${t.cv_sd === null ? "" : ` ± ${num(t.cv_sd)}`}`}</td><td className="num">{t.n_sig === null ? "—" : int(t.n_sig)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-          <p className="note">預測準確度：5 折交叉驗證重複 4 次，同一母本的材料整組藏起來再預測（模擬從未種過的新材料）；± 為重複間的標準差。</p>
+          <p className="note">
+            預測準確度：5 折交叉驗證{reps > 1 ? `重複 ${reps} 次` : ""}，同一母本的材料整組藏起來再預測（模擬從未種過的新材料）。{reps > 1 && "± 為重複間的標準差。"}
+          </p>
         </div>
+        {compared.length > 0 && (
+          <>
+            <h3 style={{ marginTop: 20 }}>模型比較：GBLUP 與貝氏模型</h3>
+            <Explain>
+              同一個性狀用四種模型各預測一次，r 越接近 1 越準；底色為實際用來排名的模型。GBLUP 假設所有標記都只有小效應，是標準做法；
+              貝氏模型允許少數標記有大效應，適合由少數主效基因控制的性狀，例如某些抗病性或果實品質。
+            </Explain>
+            <div className="card scroll">
+              <table>
+                <thead><tr><th>性狀</th>{models.map((m) => <th key={m} className="num">{m}</th>)}</tr></thead>
+                <tbody>
+                  {compared.map((t) => (
+                    <tr key={t.id}>
+                      <td><b>{label(t.id)}</b></td>
+                      {models.map((m) => {
+                        const x = t.models!.find((y) => y.model === m);
+                        return <td key={m} className={`num${t.model === m ? " hl" : ""}`}>{x ? num(x.r) : "—"}{t.model === m && <span className="small">（採用）</span>}</td>;
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="note">
+                四種模型使用完全相同的交叉驗證分組。貝氏模型的 r 比 GBLUP 高至少 0.02{reps > 1 && "，且每次重複都較高"}，排名才會改用貝氏模型；差距更小時沿用 GBLUP。
+                信賴度一律以 GBLUP 的親緣關係計算。
+                {d.markers_bayes !== undefined && d.markers_bayes < d.markers_used && `為控制運算時間，貝氏模型只使用沿染色體平均抽取的 ${int(d.markers_bayes)} 個標記，GBLUP 使用全部標記。`}
+              </p>
+            </div>
+          </>
+        )}
       </section>
 
       <section>
@@ -134,7 +170,7 @@ export default async function ResultsPage({ params, searchParams }: { params: Pr
           <p className="small mut">檔案：{Object.values(res.input_files).join("、")}</p>
         </div>
       </section>
-      <Terms keys={["blue", "h2", "gwas", "gblup", "cv", "pearson", "reliability", "si"]} />
+      <Terms keys={["blue", "h2", "gwas", "gblup", "bayes", "cv", "pearson", "reliability", "si"]} />
     </>
   );
 }

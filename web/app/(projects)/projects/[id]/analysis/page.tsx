@@ -58,8 +58,8 @@ export default async function AnalysisPage({ params, searchParams }: { params: P
 
       <section>
         <h2>執行分析</h2>
-        <p>只使用「{p.name}」上傳的資料：品管 → 跨環境平均表現（BLUE）→ GWAS → 基因組預測 → 排名與建議雜交組合。</p>
-        <RunTrigger busy={isBusy(runs)} disabled={!!blocker} url={`/api/projects/${p.project_id}/run`} label="開始分析" eta="數分鐘；材料或標記很多時會更久" />
+        <p>只使用「{p.name}」上傳的資料：品管 → 跨環境平均表現（BLUE）→ GWAS → 基因組預測（GBLUP 與貝氏模型比較，採用較準者）→ 排名與建議雜交組合。</p>
+        <RunTrigger busy={isBusy(runs)} disabled={!!blocker} url={`/api/projects/${p.project_id}/run`} label="開始分析" eta="數分鐘；材料、標記或性狀很多時可能要半小時以上" />
         {blocker && <p className="note">{blocker}</p>}
       </section>
 

@@ -25,6 +25,8 @@ digital-breeding/
 ├── src/              分析流程程式（Python），依步驟編號執行
 │   ├── run_all.sh        一鍵執行全部步驟
 │   ├── lib.py            共用函式（基因型讀取、親緣關係矩陣、GBLUP）
+│   ├── bayes.py          貝氏模型（BayesA／BayesB／BayesCπ），專案分析使用
+│   ├── project_analyze.py 專案分析：使用者自行上傳的資料，不限作物
 │   ├── s1_ingest.py      步驟 1：資料入庫（仿 BrAPI v2 結構，存成 SQLite）
 │   ├── s1b_vcf_ingest.py 步驟 1b：讀入高密度基因型（VCF）
 │   ├── s2_qc.py          步驟 2：資料品管與 BLUE（最佳線性無偏估計）
@@ -104,6 +106,7 @@ sh src/run_all.sh
 | BLUE | 最佳線性無偏估計，用來扣除試驗設計造成的偏差後估計品系表現 |
 | GWAS | 全基因組關聯分析，找出與性狀相關的基因區段 |
 | GBLUP／RKHS | 兩種基因組預測模型，用基因型預測未測試品系的表現 |
+| BayesA／BayesB／BayesCπ | 貝氏基因組預測模型，允許少數標記有大效應；適合由少數主效基因控制的性狀 |
 | G×E | 基因型×環境交互作用：同一品種在不同地點表現排名可能不同 |
 | 預測準確度（Pearson r） | 預測值與實測值的相關係數，越接近 1 越準 |
 
