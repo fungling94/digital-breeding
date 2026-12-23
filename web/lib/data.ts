@@ -50,8 +50,8 @@ export async function listRunSets(): Promise<RunSet[]> {
 export async function resolveRunSet(param?: string | string[]): Promise<{ sets: RunSet[]; cur: RunSet }> {
   const sets = await listRunSets();
   const want = Array.isArray(param) ? param[0] : param;
-  const cur = sets.find((s) => s.id === want) || (want === DEMO.id ? DEMO : sets[0]);
-  return { sets: sets.includes(cur) ? sets : [...sets, cur], cur };
+  // 舊網址或書籤（例如 ?run=g2f）指到已隱藏的版本時，一律改顯示最新一次分析
+  return { sets, cur: sets.find((s) => s.id === want) || sets[0] };
 }
 
 export type PipelineRun = {
