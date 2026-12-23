@@ -255,7 +255,7 @@ export default async function ModelPage({ searchParams }: { searchParams: SP }) 
               <thead><tr><th>欄位</th><th>意思</th></tr></thead>
               <tbody>
                 <tr><td>領頭 SNP</td><td>區段內最顯著的 SNP。名稱如 <code>S7_130368056</code>：第 7 染色體、第 130,368,056 個鹼基（約 130.4 Mb）</td></tr>
-                <tr><td>區段（Mb）</td><td>FDR&lt;0.05 的 SNP，同染色體距領頭 SNP ±2 Mb 內者合併為一段；最長約 4 Mb，只有一個 SNP 時長度為 0</td></tr>
+                <tr><td>區段（Mb）</td><td>FDR q&lt;0.01 的 SNP，以最顯著 SNP 為中心，同染色體左右各 2 Mb 內者合併為一段；最長約 4 Mb，只有一個 SNP 時長度為 0</td></tr>
                 <tr><td>P（LOCO）</td><td>「其實無關卻碰巧這麼顯著」的機率，越小越不像巧合。圖上 Y 軸 −log10(P)：每增加 1，P 小 10 倍；嚴格門檻（Bonferroni）約 −log10(P)=6.8</td></tr>
                 <tr><td>FDR q</td><td>多重檢定校正後的偽陽性比例估計；同時檢查約 31 萬個 SNP，必須校正</td></tr>
                 <tr><td>效應值</td><td>每多帶一份次要等位基因，性狀平均增減多少（單位同性狀）；看方向用這欄，P 值只代表證據強弱</td></tr>
