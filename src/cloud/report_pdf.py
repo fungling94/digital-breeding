@@ -1,172 +1,174 @@
-"""步驟 8（雲端版）：產生 PDF 分析報告（封面摘要、名詞解釋、三張報告圖、三張排名表）。
+"""步驟 8（雲端版）：產生 PDF 分析報告（摘要表、名詞解釋表、三張報告圖與準確度表、三張排名表）。
+
+以 HTML 排版後用 WeasyPrint 轉成 PDF：表格是真正的文字（中文可選取、複製到 Excel），圖為向量 SVG，放大不模糊。
 
 用法：python3 report_pdf.py <輸出資料夾> <pipeline_run_id>
 """
-import json, logging, os, sys, textwrap
+import json, os, sys
 from datetime import datetime, timezone, timedelta
-import numpy as np, pandas as pd
-import matplotlib; matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-from matplotlib.backends.backend_pdf import PdfPages
-import matplotlib.image as mpimg
+from html import escape
+import pandas as pd
+from weasyprint import HTML
 
-logging.getLogger("matplotlib.font_manager").setLevel(logging.ERROR)
-plt.rcParams.update({"font.family": "WenQuanYi Zen Hei", "axes.unicode_minus": False})
 OUT, PRID = sys.argv[1], sys.argv[2]
-INK, INK2, BLUE = "#191919", "#666666", "#257de0"
-A4 = (8.27, 11.69)
 TW = timezone(timedelta(hours=8))
 J = lambda f: json.load(open(f"{OUT}/{f}"))
+TOP = 25  # 排名表列數上限
+
+CSS = """
+@page { size: A4; margin: 16mm 15mm 18mm;
+  @bottom-left { content: "示範資料：美國玉米 Genomes to Fields（G2F）公開資料　｜　執行編號 %s"; font-size: 7.5pt; color: #666; white-space: nowrap }
+  @bottom-right { content: counter(page) " / " counter(pages); font-size: 7.5pt; color: #666 } }
+html { font-family: "Noto Sans CJK TC", "WenQuanYi Zen Hei", sans-serif; font-size: 9.5pt; line-height: 1.5; color: #191919 }
+body { margin: 0 }
+h1 { font-size: 18pt; margin: 0 0 1mm; line-height: 1.3 }
+h2 { font-size: 12.5pt; color: #1f66b8; margin: 6mm 0 1.5mm; break-after: avoid }
+section { break-before: page }
+section > h2:first-child { margin-top: 0; font-size: 15pt; color: #191919 }
+p { margin: 0 0 2mm } .sub { color: #555; font-size: 9pt }
+table { width: 100%%; border-collapse: collapse; margin: 1mm 0 3mm; font-size: 9pt; line-height: 1.4 }
+caption { caption-side: top; text-align: left; font-weight: bold; padding: 2mm 0 1.2mm; break-after: avoid }
+th { background: #eaf2fc; font-weight: bold; border-bottom: 1pt solid #257de0 }
+th, td { padding: 1.15mm 2mm; text-align: left; vertical-align: top; border-bottom: .5pt solid #ddd }
+tr { break-inside: avoid } tbody tr:nth-child(even) td { background: #f8fafc }
+.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap }
+.k { font-weight: bold; white-space: nowrap }
+.best td { font-weight: bold }
+img { display: block; width: 180mm; margin: 2mm 0 3mm }
+""" % PRID
 
 
-def page(pdf, title, sub=None):
-    fig = plt.figure(figsize=A4)
-    fig.text(0.07, 0.95, title, fontsize=17, color=INK, weight="bold")
-    if sub:
-        fig.text(0.07, 0.925, sub, fontsize=9.5, color=INK2)
-    fig.text(0.07, 0.025, f"示範資料：美國玉米 Genomes to Fields（G2F）公開資料　｜　執行編號 {PRID}", fontsize=7.5, color=INK2)
-    fig.text(0.93, 0.025, str(pdf.get_pagecount() + 1), fontsize=7.5, color=INK2, ha="right")
-    return fig
+def table(df, caption=None, fmt=None, num=(), key=(), widths=None, best=()):
+    """DataFrame → HTML 表格。fmt：欄 → 小數位數；num：靠右的欄；key：粗體不換行的欄；best：要標粗體的列號"""
+    fmt = fmt or {}
+    cls = lambda c: ' class="n"' if c in num or c in fmt else (' class="k"' if c in key else "")
+    def cell(c, v):
+        if pd.isna(v): return "—"
+        return f"{v:.{fmt[c]}f}" if c in fmt else (f"{v:,}" if isinstance(v, int) else escape(str(v)))
+    cg = "<colgroup>" + "".join(f'<col style="width:{w}%">' for w in widths) + "</colgroup>" if widths else ""
+    head = "".join(f"<th{cls(c)}>{escape(c)}</th>" for c in df.columns)
+    rows = "".join(f'<tr{" class=best" if i in best else ""}>'
+                   + "".join(f"<td{cls(c)}>{cell(c, v)}</td>" for c, v in zip(df.columns, r)) + "</tr>"
+                   for i, r in enumerate(df.astype(object).values.tolist()))
+    cap = f"<caption>{escape(caption)}</caption>" if caption else ""
+    return f"<table>{cap}{cg}<thead><tr>{head}</tr></thead><tbody>{rows}</tbody></table>"
 
 
-def para(fig, y, text, size=10, width=46, color=INK, gap=1.55):
-    for line in sum((textwrap.wrap(t, width) or [""] for t in text.split("\n")), []):
-        fig.text(0.07, y, line, fontsize=size, color=color)
-        y -= size * gap / 11.69 / 72
-    return y
+def figure(name, alt):
+    p = f"{OUT}/figs/{name}.svg"
+    return f'<img src="figs/{name}.svg" alt="{escape(alt)}">' if os.path.exists(p) else "<p>（本次執行未產生此圖）</p>"
 
 
-def table(fig, rect, df, col_w=None, size=7.5):
-    ax = fig.add_axes(rect); ax.axis("off")
-    t = ax.table(cellText=df.values, colLabels=df.columns, loc="upper center", cellLoc="center", colWidths=col_w)
-    t.auto_set_font_size(False); t.set_fontsize(size); t.scale(1, 1.32)
-    for (r, c), cell in t.get_celld().items():
-        cell.set_edgecolor("#dddddd")
-        if r == 0:
-            cell.set_facecolor("#eef4fc"); cell.set_text_props(weight="bold", color=INK)
-
-
-ing = J("ingest_summary.json"); gw = J("gwas_summary.json"); gxm = J("gxe_meta.json"); rk = J("ranking_meta.json")
+ing = J("ingest_summary.json"); gw = J("gwas_summary.json"); rk = J("ranking_meta.json")
 gp = pd.read_csv(f"{OUT}/gp_cv_summary.csv"); gx = pd.read_csv(f"{OUT}/gxe_cv_summary.csv")
 newcv = gp[gp.scheme.str.startswith("新")]
-def r_of(trait, model):
-    v = newcv[(newcv.trait == trait) & (newcv.model == model)].r_within_tester
-    return float(v.iloc[0]) if len(v) else float("nan")
-best_gp = newcv[newcv.trait == "YLD"].sort_values("r_within_tester", ascending=False).iloc[0]
-cv1 = gx[gx.scheme.str.startswith("CV1")].set_index("model").r_within_env
-lines = pd.read_csv(f"{OUT}/ranking_lines_top30.csv")
-hyb = pd.read_csv(f"{OUT}/ranking_hybrids_top30.csv").rename(columns={"Unnamed: 0": "germplasm_id"})
+lines = pd.read_csv(f"{OUT}/ranking_lines_top30.csv").head(TOP)
+hyb = pd.read_csv(f"{OUT}/ranking_hybrids_top30.csv").rename(columns={"Unnamed: 0": "germplasm_id"}).head(TOP)
 combo_f = f"{OUT}/ranking_untested_combos_top30.csv"
-combos = pd.read_csv(combo_f) if os.path.exists(combo_f) else None
+combos = pd.read_csv(combo_f).head(TOP) if os.path.exists(combo_f) else pd.DataFrame()
 
-with PdfPages(f"{OUT}/report.pdf") as pdf:
-    # ---- 1 封面與摘要 ----
-    fig = page(pdf, "數位育種預測分析報告",
-               f"產出時間 {datetime.now(TW):%Y-%m-%d %H:%M}（台灣時間）　｜　由 Google Cloud Run Job 自動執行")
-    y = 0.87
-    y = para(fig, y, "本次分析資料規模", 12.5, color=BLUE)
-    y = para(fig, y - 0.005,
-             f"雜交種 {ing['germplasm_hybrids']:,} 個（具基因型 {ing['hybrids_with_genotype']:,} 個）；試驗環境 {ing['studies']} 個；"
-             f"小區 {ing['observation_units']:,} 個；表型觀測值 {ing['observations']:,} 筆；"
-             f"自交系高密度 SNP 標記 {ing['markers_full']:,} 個（預測模型用 LD 修剪後 {ing['markers_pruned']:,} 個）；"
-             f"環境共變量 {ing['env_covariates']} 項。")
-    y = para(fig, y - 0.02, "主要結果", 12.5, color=BLUE)
-    items = []
-    for t, s in gw.items():
-        genes = [r["known_gene_nearby"].split("（")[0] for r in s["top_regions"][:5] if r.get("known_gene_nearby")]
-        items.append(f"・GWAS {s['trait']}（{t}）：SNP 遺傳率 {s['h2_snp']:.2f}，候選區段 {s['n_regions']} 個"
-                     + (f"；鄰近已知基因：{'、'.join(dict.fromkeys(genes))}" if genes else "") + "。")
-    items.append(f"・基因組預測（新自交系分組交叉驗證，同測交種內 Pearson r）：籽粒產量 GBLUP {r_of('YLD','GBLUP'):.2f}、"
-                 f"散粉期 {r_of('DTA','GBLUP'):.2f}、株高 {r_of('PH','GBLUP'):.2f}；產量最佳模型為 {best_gp.model}（{best_gp.r_within_tester:.2f}）。")
-    if len(cv1):
-        m2 = cv1.get("M2 +G×E 環境互動", np.nan); m3 = cv1.get("M3 +季中輔助性狀(表型體學)", np.nan)
-        items.append(f"・G×E 模型（新自交系 × 已試驗環境，環境內 Pearson r）：基因型＋環境互動 {m2:.2f}；"
-                     f"再加入季中輔助性狀 {m3:.2f}。")
-    items.append(f"・候選排名：自交系 {rk['n_lines']} 個（開花期符合限制 {rk['n_lines_flowering_ok']} 個）；"
-                 f"目標環境 {len(rk['target_envs_2021'])} 個；詳見第 7–9 頁排名表。")
-    for it in items:
-        y = para(fig, y - 0.004, it, 10, width=44)
-    y = para(fig, y - 0.02, "如何閱讀本報告", 12.5, color=BLUE)
-    para(fig, y - 0.005, "第 2 頁為名詞解釋；第 3–5 頁為報告圖與說明；第 6 頁為模型準確度表；第 7–9 頁為建議優先試驗的"
-                        "自交系、雜交種與從未配過的新組合。排名為模型預測，建議以田間試驗驗證前幾名候選。", 10, width=44)
-    pdf.savefig(fig); plt.close(fig)
+# ---- 摘要 ----
+scale = table(pd.DataFrame([
+    ("雜交種", ing["germplasm_hybrids"], f"其中 {ing['hybrids_with_genotype']:,} 個具基因型，可用於預測"),
+    ("試驗環境", ing["studies"], "一個環境＝一個地點 × 一個年度"),
+    ("小區", ing["observation_units"], "田間試驗的最小種植單位"),
+    ("表型觀測值", ing["observations"], "所有小區、所有性狀的量測筆數"),
+    ("SNP 標記（全部）", ing["markers_full"], "自交系高密度標記，用於 GWAS"),
+    ("SNP 標記（修剪後）", ing["markers_pruned"], "依連鎖不平衡（LD）修剪，用於預測模型"),
+    ("環境共變量", ing["env_covariates"], "氣象、土壤等描述環境的變數")],
+    columns=["項目", "數量", "說明"]), "表 1　本次分析資料規模", num=["數量"], key=["項目"], widths=[24, 16, 60])
 
-    # ---- 2 名詞解釋 ----
-    fig = page(pdf, "名詞解釋")
-    terms = [("基因型", "每個品系在 DNA 標記（SNP）上的組成；本報告以 0／1／2 表示非參考對偶基因劑量。"),
-             ("表型", "田間實際量測的性狀，如籽粒產量（YLD，Mg/ha）、散粉期（DTA，播種至散粉天數）、株高（PH，cm）、收穫籽粒含水量（MOI，%）。"),
-             ("表型體學", "以高通量方式量測的大量表型；本示範以季中性狀（株高、穗位高、開花期、株數）作為輔助性狀。"),
-             ("環境共變量", "描述試驗環境的數值，例如生育期氣象、土壤磷鉀含量。"),
-             ("BLUE", "最佳線性無偏估計：扣除環境效應後，各雜交種的平均表現。"),
-             ("GWAS", "全基因組關聯分析：逐一檢定每個 SNP 與性狀的關聯，找出關鍵基因區段。"),
-             ("SNP 遺傳率", "性狀變異中可由全基因組標記解釋的比例，越高代表越能以基因型預測。"),
-             ("GBLUP／RKHS", "兩種基因組預測模型：以基因體親緣關係預測未經田間測試品系的表現。"),
-             ("G×E", "基因型×環境交互作用：同一品種在不同地點的表現排名可能不同。"),
-             ("預測準確度（Pearson r）", "預測值與實測值的相關係數，越接近 1 越準；育種上看同一測交種或同一地點內的排名是否正確。"),
-             ("交叉驗證", "把資料分成數份，輪流留一份不參與訓練當作考題，以估計模型對新品系的真實準確度。"),
-             ("選拔指數", "多性狀綜合分數＝標準化產量 - 0.5 × 標準化收穫含水量，並限制散粉期不晚於族群中位數 2 天以上。"),
-             ("可靠度", "育種值估計的可信程度（0–1），田間資料與親緣資訊越多越高。")]
-    y = 0.89
-    for k, v in terms:
-        fig.text(0.07, y, k, fontsize=10.5, color=BLUE, weight="bold")
-        y = para(fig, y - 0.02, v, 9.5, width=48, color=INK) - 0.012
-    pdf.savefig(fig); plt.close(fig)
+rows = []
+for t, s in gw.items():
+    genes = [r["known_gene_nearby"].split("（")[0] for r in s["top_regions"][:5] if r.get("known_gene_nearby")]
+    rows.append((f"{s['trait']}（{t}）", s["h2_snp"], s["n_regions"], "、".join(dict.fromkeys(genes)) or None))
+t_gwas = table(pd.DataFrame(rows, columns=["性狀", "SNP 遺傳率", "候選區段數", "前 5 大區段鄰近的已知基因"]),
+               "表 2　關鍵基因區段（GWAS）", fmt={"SNP 遺傳率": 2}, num=["候選區段數"], key=["性狀"], widths=[24, 18, 18, 40])
 
-    # ---- 3–5 報告圖 ----
-    figs = [("fig1_gwas_manhattan.png", "圖 1　全基因組關聯分析（GWAS）",
-             "每一點為一個 SNP，橫軸為染色體位置，縱軸越高代表與性狀關聯越強。紅色虛線為 Bonferroni 顯著門檻。"
-             "標註文字為候選區段附近的已知基因（若有）。"),
-            ("fig2_gp_accuracy.png", "圖 2　基因組預測準確度",
-             "以自交系分組的 5 折交叉驗證，模擬預測從未試驗過的新自交系。長條為同一測交種內預測值與 BLUE 的 Pearson r。"),
-            ("fig3_gxe_models.png", "圖 3　基因型×環境交互作用（G×E）模型比較",
-             "左：新自交系在已試驗環境；右：以前幾年資料預測新年度、新環境。橘色為加入季中輔助性狀（表型體學）的模型。")]
-    for f, title, note in figs:
-        p = f"{OUT}/figs/{f}"
-        if not os.path.exists(p):
-            continue
-        fig = page(pdf, title)
-        img = mpimg.imread(p); h, w = img.shape[:2]
-        ax_w = 0.86; ax_h = min(ax_w * h / w * A4[0] / A4[1], 0.62)
-        ax = fig.add_axes([0.07, 0.9 - ax_h, ax_w, ax_h]); ax.imshow(img); ax.axis("off")
-        para(fig, 0.86 - ax_h, "說明：" + note, 10, width=46)
-        pdf.savefig(fig); plt.close(fig)
+rows = []
+for t in ["YLD", "DTA", "PH", "MOI"]:
+    d = newcv[newcv.trait == t]
+    if d.empty: continue
+    gb = d[d.model == "GBLUP"].r_within_tester
+    b = d.loc[d.r_within_tester.idxmax()]
+    rows.append((f"{b['性狀']}（{t}）", float(gb.iloc[0]) if len(gb) else None, b.model, b.r_within_tester))
+t_gp = table(pd.DataFrame(rows, columns=["性狀", "GBLUP 準確度 r", "最佳模型", "最佳模型準確度 r"]),
+             "表 3　新自交系的預測準確度（同測交種內 Pearson r）", fmt={"GBLUP 準確度 r": 2, "最佳模型準確度 r": 2},
+             key=["性狀"], widths=[24, 22, 27, 27])
 
-    # ---- 6 模型準確度表 ----
-    fig = page(pdf, "表 1　模型準確度", "基因組預測：新自交系分組交叉驗證；G×E：環境內產量預測準確度")
-    t1 = newcv[["性狀", "model", "r_within_tester", "r_overall", "rmse"]].copy()
-    t1.columns = ["性狀", "模型", "同測交種內 r", "整體 r", "RMSE"]
-    table(fig, [0.07, 0.48, 0.86, 0.42], t1.round(3))
-    t2 = gx[["scheme", "model", "r_within_env", "rmse"]].copy(); t2.columns = ["驗證方式", "模型", "環境內 r", "RMSE"]
-    table(fig, [0.07, 0.07, 0.86, 0.36], t2.round(3), col_w=[0.38, 0.38, 0.12, 0.12], size=7)
-    pdf.savefig(fig); plt.close(fig)
+cv1 = gx[gx.scheme.str.startswith("CV1")].set_index("model").r_within_env
+rows = [(label, cv1[m]) for m, label in [("M2 +G×E 環境互動", "基因型＋環境互動（M2）"),
+                                         ("M3 +季中輔助性狀(表型體學)", "再加入季中輔助性狀（M3）")] if m in cv1]
+t_gxe = table(pd.DataFrame(rows, columns=["使用的資料", "環境內準確度 r"]), "表 4　加入環境與季中性狀後的產量預測準確度（新自交系 × 已試驗環境）",
+              fmt={"環境內準確度 r": 2}, widths=[70, 30]) if rows else ""
 
-    # ---- 7 自交系排名 ----
-    fig = page(pdf, "表 2　建議優先試驗的自交系（前 25 名）",
-               "選拔指數＝z(產量育種值) - 0.5·z(含水量育種值)；已排除開花過晚者。育種值為相對值（Mg/ha、%、天）。")
-    d = lines.head(25)
-    t = pd.DataFrame({"名次": d["rank"], "自交系": d.parent1, "產量育種值": d.YLD_g.round(3), "含水量育種值": d.MOI_g.round(2),
-                      "散粉期育種值": d.DTA_g.round(2), "可靠度": d.YLD_rel.round(2), "選拔指數": d["index"].round(2),
-                      "已試雜交種數": d.n_hybrids})
-    table(fig, [0.07, 0.08, 0.86, 0.82], t, col_w=[0.07, 0.22, 0.12, 0.12, 0.12, 0.09, 0.11, 0.12])
-    pdf.savefig(fig); plt.close(fig)
+rank_rows = [("自交系", f"{rk['n_lines']:,} 個（散粉期符合限制 {rk['n_lines_flowering_ok']:,} 個）", f"表 8，前 {len(lines)} 名"),
+             ("雜交種", f"在 {len(rk['target_envs_2021'])} 個目標環境預測", f"表 9，前 {len(hyb)} 名")]
+if len(combos): rank_rows.append(("從未配過的新組合", "以親本基因型合成後預測", f"表 10，前 {len(combos)} 名"))
+t_rank = table(pd.DataFrame(rank_rows, columns=["候選類型", "評估範圍", "排名結果"]), "表 5　候選排名", key=["候選類型"], widths=[24, 46, 30])
 
-    # ---- 8 雜交種排名 ----
-    fig = page(pdf, "表 3　目標環境預測表現最佳的雜交種（前 25 名）",
-               "預測優勢＝比該環境所有雜交種平均多幾 Mg/ha（各目標環境平均）；跨環境標準差越小越穩定。")
-    d = hyb.head(25)
-    t = pd.DataFrame({"名次": d["rank"], "雜交種": d.germplasm_id, "預測優勢": d.pred_adv_vs_env_mean_2021.round(3),
-                      "跨環境標準差": d.pred_sd_across_envs.round(3), "最差環境優勢": d.pred_worst_env_adv.round(3),
-                      "實測 BLUE": d.YLD_blue_observed.round(2), "可靠度": d.YLD_rel.round(2)})
-    table(fig, [0.07, 0.08, 0.86, 0.82], t, col_w=[0.07, 0.31, 0.11, 0.13, 0.13, 0.12, 0.10], size=7)
-    pdf.savefig(fig); plt.close(fig)
+# ---- 名詞解釋 ----
+terms = [("基因型", "每個品系在 DNA 標記（SNP）上的組成；本報告以 0／1／2 表示非參考對偶基因劑量。"),
+         ("表型", "田間實際量測的性狀，如籽粒產量（YLD，Mg/ha）、散粉期（DTA，播種至散粉天數）、株高（PH，cm）、收穫籽粒含水量（MOI，%）。"),
+         ("表型體學", "以高通量方式量測的大量表型；本示範以季中性狀（株高、穗位高、開花期、株數）作為輔助性狀。"),
+         ("環境共變量", "描述試驗環境的數值，例如生育期氣象、土壤磷鉀含量。"),
+         ("BLUE", "最佳線性無偏估計：扣除環境效應後，各雜交種的平均表現。"),
+         ("GWAS", "全基因組關聯分析：逐一檢定每個 SNP 與性狀的關聯，找出關鍵基因區段。"),
+         ("SNP 遺傳率", "性狀變異中可由全基因組標記解釋的比例，越高代表越能以基因型預測。"),
+         ("GBLUP／RKHS", "兩種基因組預測模型：以基因體親緣關係預測未經田間測試品系的表現。"),
+         ("G×E", "基因型×環境交互作用：同一品種在不同地點的表現排名可能不同。"),
+         ("預測準確度（Pearson r）", "預測值與實測值的相關係數，越接近 1 越準；育種上看同一測交種或同一地點內的排名是否正確。"),
+         ("RMSE", "均方根誤差：預測值與實測值的平均差距，單位與性狀相同，越小越準。"),
+         ("交叉驗證", "把資料分成數份，輪流留一份不參與訓練當作考題，以估計模型對新品系的真實準確度。"),
+         ("測交種", "與自交系雜交、用來評估自交系配合表現的固定親本。"),
+         ("選拔指數", "多性狀綜合分數＝標準化產量 - 0.5 × 標準化收穫含水量，並限制散粉期不晚於族群中位數 2 天以上。"),
+         ("可靠度", "育種值估計的可信程度（0–1），田間資料與親緣資訊越多越高。")]
+t_terms = table(pd.DataFrame(terms, columns=["名詞", "說明"]), key=["名詞"], widths=[29, 71])
 
-    # ---- 9 新組合 ----
-    if combos is not None and len(combos):
-        fig = page(pdf, "表 4　從未配過、最值得嘗試的新組合（前 25 名）",
-                   "以親本基因型合成雜交種基因型後預測；只在同一家系曾配過的測交種中尋找，避免跨雜種優勢群外推。")
-        d = combos.head(25)
-        t = pd.DataFrame({"自交系": d.parent1, "測交種": d.tester, "預測產量": d.YLD_pred.round(2),
-                          "預測含水量": d.MOI_pred.round(2), "預測散粉期": d.DTA_pred.round(1), "選拔指數": d["index"].round(2)})
-        table(fig, [0.07, 0.08, 0.86, 0.82], t, col_w=[0.28, 0.14, 0.14, 0.14, 0.14, 0.14])
-        pdf.savefig(fig); plt.close(fig)
+# ---- 準確度表（每組最準的模型以粗體標示） ----
+best = lambda d, g, v: {i for i, k in enumerate(d.index) if k in set(d.groupby(g)[v].idxmax())}
+t1 = newcv[["性狀", "model", "r_within_tester", "r_overall", "rmse"]]
+b1 = best(t1, "性狀", "r_within_tester")
+t1 = table(t1.set_axis(["性狀", "模型", "同測交種內 r", "整體 r", "RMSE"], axis=1), "表 6　基因組預測準確度（粗體＝該性狀最準的模型）",
+           fmt={"同測交種內 r": 3, "整體 r": 3, "RMSE": 3}, best=b1, widths=[22, 24, 20, 17, 17])
+t2 = gx[["scheme", "model", "r_within_env", "rmse"]]
+b2 = best(t2, "scheme", "r_within_env")
+t2 = table(t2.set_axis(["驗證方式", "模型", "環境內 r", "RMSE"], axis=1), "表 7　G×E 模型準確度（粗體＝該驗證方式最準的模型）",
+           fmt={"環境內 r": 3, "RMSE": 3}, best=b2, widths=[38, 36, 13, 13])
+
+# ---- 排名表 ----
+t_line = table(pd.DataFrame({"名次": lines["rank"], "自交系": lines.parent1, "產量育種值": lines.YLD_g, "含水量育種值": lines.MOI_g,
+                             "散粉期育種值": lines.DTA_g, "可靠度": lines.YLD_rel, "選拔指數": lines["index"], "已試雜交種": lines.n_hybrids}),
+               fmt={"產量育種值": 3, "含水量育種值": 2, "散粉期育種值": 2, "可靠度": 2, "選拔指數": 2}, num=["名次", "已試雜交種"], key=["自交系"])
+t_hyb = table(pd.DataFrame({"名次": hyb["rank"], "雜交種": hyb.germplasm_id, "預測優勢": hyb.pred_adv_vs_env_mean_2021,
+                            "跨環境標準差": hyb.pred_sd_across_envs, "最差環境優勢": hyb.pred_worst_env_adv,
+                            "實測 BLUE": hyb.YLD_blue_observed, "可靠度": hyb.YLD_rel}),
+              fmt={"預測優勢": 3, "跨環境標準差": 3, "最差環境優勢": 3, "實測 BLUE": 2, "可靠度": 2}, num=["名次"], key=["雜交種"])
+s_combo = ""
+if len(combos):
+    t = table(pd.DataFrame({"名次": range(1, len(combos) + 1), "自交系": combos.parent1, "測交種": combos.tester, "預測產量": combos.YLD_pred,
+                            "預測含水量": combos.MOI_pred, "預測散粉期": combos.DTA_pred, "選拔指數": combos["index"]}),
+              fmt={"預測產量": 2, "預測含水量": 2, "預測散粉期": 1, "選拔指數": 2}, num=["名次"], key=["自交系", "測交種"])
+    s_combo = f"""<section><h2>表 10　從未配過、最值得嘗試的新組合（前 {len(combos)} 名）</h2>
+<p class="sub">以親本基因型合成雜交種基因型後預測；只在同一家系曾配過的測交種中尋找，避免跨雜種優勢群外推。單位：產量 Mg/ha、含水量 %、散粉期為天數。</p>{t}</section>"""
+
+html = f"""<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>數位育種預測分析報告 {escape(PRID)}</title><style>{CSS}</style></head><body>
+<h1>數位育種預測分析報告</h1>
+<p class="sub">產出時間 {datetime.now(TW):%Y-%m-%d %H:%M}（台灣時間）　｜　由 Google Cloud Run Job 自動執行</p>
+{scale}{t_gwas}{t_gp}{t_gxe}{t_rank}
+<p class="sub">排名為模型預測，建議以田間試驗驗證前幾名候選。名詞說明見下一頁。</p>
+<section><h2>名詞解釋</h2>{t_terms}</section>
+<section><h2>圖 1　全基因組關聯分析（GWAS）</h2>{figure("fig1_gwas_manhattan", "三個性狀的 GWAS Manhattan 圖")}
+<p>每一點為一個 SNP，橫軸為染色體位置，縱軸越高代表與性狀關聯越強；紅色虛線為 Bonferroni 顯著門檻。標註文字為訊號最強的 3 個區段：附近有已知基因時標基因名稱，否則標染色體位置。</p>
+<p class="sub">LOCO 混合模型；{ing['markers_full']:,} 個 SNP × {max(s['n'] for s in gw.values()):,} 個雜交種，只畫 P &lt; 0.01 的點。</p></section>
+<section><h2>圖 2　基因組預測準確度</h2>{figure("fig2_gp_accuracy", "各性狀與模型的預測準確度長條圖")}
+<p>以自交系分組的 5 折交叉驗證，模擬預測從未試驗過的新自交系。長條為同一測交種內預測值與 BLUE 的 Pearson r。「測交種平均」是只用測交種平均值的基準模型，無法區分同測交種內的品系，因此只列在表中。</p>{t1}</section>
+<section><h2>圖 3　基因型×環境交互作用（G×E）模型比較</h2>{figure("fig3_gxe_models", "G×E 模型準確度比較長條圖")}
+<p>左：新自交系在已試驗環境；右：以前幾年資料預測新年度、新環境。M0–M3 為脊迴歸，逐步加入各層資料；橘色為加入季中輔助性狀（株高、穗位高、開花天數、株數）的模型。</p>{t2}</section>
+<section><h2>表 8　建議優先試驗的自交系（前 {len(lines)} 名）</h2>
+<p class="sub">選拔指數＝z(產量育種值) - 0.5·z(含水量育種值)。育種值為相對值，單位：產量 Mg/ha、含水量 %、散粉期為天數。名次為全部自交系的排序，散粉期過晚者不列出，因此名次可能跳號。</p>{t_line}</section>
+<section><h2>表 9　目標環境預測表現最佳的雜交種（前 {len(hyb)} 名）</h2>
+<p class="sub">預測優勢＝比該環境所有雜交種平均多幾 Mg/ha（各目標環境平均）；跨環境標準差越小越穩定。</p>{t_hyb}</section>
+{s_combo}</body></html>"""
+HTML(string=html, base_url=f"{OUT}/").write_pdf(f"{OUT}/report.pdf", pdf_tags=True)
 print("report done", os.path.getsize(f"{OUT}/report.pdf"), flush=True)

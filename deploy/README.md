@@ -27,7 +27,7 @@ Vercel 前端不跑模型，只讀 Supabase 的結果與報告。
 |---|---|
 | `src/cloud/run_pipeline.py` | 容器進入點：依序執行各步驟並更新 `pipeline_run` |
 | `src/cloud/fetch_supabase.py` | 從 Supabase 讀資料、以親本基因型合成雜交種基因型（取代 s1、s1b） |
-| `src/cloud/report_pdf.py` | 產生 PDF 報告（摘要、名詞解釋、圖、排名表） |
+| `src/cloud/report_pdf.py` | 產生 PDF 報告（HTML 排版後以 WeasyPrint 輸出：表格文字可選取複製、圖為向量 SVG） |
 | `src/cloud/publish_supabase.py` | 結果寫回資料表、報告上傳 Storage；只保留最近 3 次執行 |
 | `src/cloud/supa.py` | Supabase 連線（Postgres 連線池＋Storage API） |
 | `Dockerfile`、`requirements-cloud.txt` | 容器映像 |
