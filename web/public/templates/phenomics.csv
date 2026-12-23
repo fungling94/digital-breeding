@@ -1,2 +1,2 @@
 study_id,plot_id,date,days_after_planting,platform,variable,value
-TXH1_2021,TXH1_2021_0153,2021-05-02,43,UAV-RGB,canopy_height_cm,118
+MIH1_2021,MIH1_2021_175_0,2021-06-28,46,UAV-RGB,canopy_height_cm,118

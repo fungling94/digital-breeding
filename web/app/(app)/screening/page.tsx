@@ -2,6 +2,12 @@ import Link from "next/link";
 import { Explain, Terms } from "@/components/Explain";
 import { RunPicker } from "@/components/RunPicker";
 import { int, num } from "@/components/fmt";
+
+const STATE: Record<string, string> = {
+  AR: "阿肯色", CO: "科羅拉多", DE: "德拉瓦", GA: "喬治亞", IA: "愛荷華", IL: "伊利諾", IN: "印第安納", KS: "堪薩斯",
+  MI: "密西根", MN: "明尼蘇達", MO: "密蘇里", NC: "北卡羅來納", NE: "內布拉斯加", NY: "紐約", OH: "俄亥俄",
+  SC: "南卡羅來納", TX: "德州", WI: "威斯康辛", ON: "加拿大安大略", GE: "德國",
+};
 import { analysisSummary, gxeMatrix, rankingRows, resolveRunSet, testerEffects, testerList, type RankKind } from "@/lib/data";
 
 type SP = Promise<{ run?: string; kind?: string; tester?: string; untested?: string; fok?: string }>;
@@ -165,7 +171,12 @@ export default async function ScreeningPage({ searchParams }: { searchParams: SP
 
       {gxe.hybrids.length > 0 && (
         <section>
-          <h2>前 20 名雜交種之環境別預測值（G×E 熱圖）</h2>
+          <h2>前 20 名雜交種於 2021 年各試驗環境之預測產量離差（G×E 熱圖，Mg/ha）</h2>
+          <Explain>
+            每一格不是產量本身，而是「這個雜交種在這個地點，預測產量比該地點所有雜交種的平均高（或低）多少 Mg/ha」。
+            例如 2.0 代表比當地平均多 2.0 Mg/ha，-0.3 代表略低於平均。橫向看一列：顏色越一致，代表越穩定；
+            某些地點特別綠、某些地點變淡，就是基因型 × 環境交互作用（G×E）。極端偏高的數值可能是模型外推，選拔前宜以田間資料確認。
+          </Explain>
           <div className="card scroll">
             <table className="heat">
               <thead>
@@ -183,7 +194,14 @@ export default async function ScreeningPage({ searchParams }: { searchParams: SP
                 ))}
               </tbody>
             </table>
-            <p className="note">數值為預測籽粒產量相對於該環境平均之差值（Mg/ha）；綠色高於平均、褐色低於平均。同一雜交種在不同環境的顏色變化即 G×E。</p>
+            <p className="note">
+              數值為反應範數 G×E 模型（脊迴歸：測交種效應、基因組主成分、環境共變量主成分及其交互作用）以 2020 年以前資料訓練後，
+              預測之籽粒產量相對於該環境平均之離差（Mg/ha）；綠色高於平均、褐色低於平均。排名依各環境平均離差排序。
+            </p>
+            <p className="note">
+              地點代號：前兩碼為美國州別（{[...new Set(gxe.studies.map((s) => s.slice(0, 2)))].map((c) => `${c} ${STATE[c] || c}`).join("、")}），
+              第三碼為 G2F 試驗類別，末碼為同州試驗序號；年份皆為 2021。
+            </p>
           </div>
         </section>
       )}
