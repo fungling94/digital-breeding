@@ -8,9 +8,6 @@ const STATUS: Record<string, string> = { queued: "排隊中", running: "執行�
 const STEP_LABEL: Record<string, string> = {
   fetch: "讀取資料", s2: "品管與 BLUE", s3: "GWAS", s4: "基因組預測", s5: "G×E", s6: "排名", s7: "繪圖", report: "PDF", publish: "寫回",
 };
-const FIG_LABEL: Record<string, string> = {
-  fig1_gwas_manhattan: "GWAS 曼哈頓圖", fig2_gp_accuracy: "基因組預測準確度", fig3_gxe_models: "G×E 模型比較",
-};
 
 function duration(a: Date | null, b: Date | null) {
   if (!a) return "—";
@@ -44,7 +41,7 @@ export default async function ReportsPage() {
           {runs.length === 0 ? <p className="mut">尚無雲端執行紀錄。</p> : (
             <table>
               <thead>
-                <tr><th>執行編號</th><th>狀態</th><th>觸發來源</th><th>建立時間（台北）</th><th>耗時</th><th>各步驟秒數</th><th>報告與圖</th></tr>
+                <tr><th>執行編號</th><th>狀態</th><th>觸發來源</th><th>建立時間（台北）</th><th>耗時</th><th>各步驟秒數</th><th>報告</th></tr>
               </thead>
               <tbody>
                 {runs.map((r) => {
@@ -64,16 +61,7 @@ export default async function ReportsPage() {
                       <td className="small">{Object.entries(steps).map(([k, v]) => `${STEP_LABEL[k] || k} ${Math.round(v)}`).join("、") || "—"}</td>
                       <td className="small">
                         {r.report_path ? (
-                          <>
-                            <a className="btn sm" href={`/api/report?run=${r.run_id}&file=report.pdf`}>下載 PDF 報告</a>
-                            <div style={{ marginTop: 6 }}>
-                              {(r.figure_paths || []).map((p) => {
-                                const f = p.split("/").pop()!;
-                                return <div key={p}><a href={`/api/report?run=${r.run_id}&file=figs/${f}`} target="_blank" rel="noreferrer">{FIG_LABEL[f.replace(".png", "")] || f}</a></div>;
-                              })}
-                            </div>
-                            {r.status === "succeeded" && <div style={{ marginTop: 6 }}><a href={`/screening?run=${r.run_id}`}>檢視本次篩選結果 →</a></div>}
-                          </>
+                          <a className="btn sm" href={`/api/report?run=${r.run_id}&file=report.pdf`}>下載 PDF 報告</a>
                         ) : "—"}
                       </td>
                     </tr>
