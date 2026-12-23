@@ -1,3 +1,4 @@
 germplasm_id,type,parent1,parent2,heterotic_group,pedigree
-W10004_0014/PHP02,hybrid,W10004_0014,PHP02,,
-W10004_0014,inbred,,,SS,
+W10004_0014/PHP02,hybrid,W10004_0014,PHP02,,W10004_0014/PHP02
+W10004_0014,inbred,,,,
+PHP02,inbred,,,,
