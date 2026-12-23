@@ -54,6 +54,13 @@ export default async function DataPage() {
           <p className="note">
             育種目標設定檔：<a href="/templates/target.json" download>target.json</a>（目標性狀權重、目標環境、開花期限制、候選測交種）。
           </p>
+          <p className="note">
+            上表每個範本只放一、兩列示範。完整的真實範例請下載{" "}
+            <a href="/examples/g2f_2021_example.zip" download>G2F 2021 完整範例資料包</a>（約 1.8 MB）：
+            2021 年 23 個試驗環境、1,179 個雜交種、14,581 個小區、10 個性狀，421 個親本自交系 × 22,359 個 SNP，
+            以及各試驗環境的座標、每日氣象、土壤與 28 個 2022 年候選地點。各表代號互相對得上，可直接拖進下方檢核區試驗；
+            壓縮檔內 README.txt 說明資料來源與取捨。
+          </p>
         </div>
       </section>
 
