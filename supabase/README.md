@@ -9,6 +9,7 @@
 |---|---|
 | `migrations/20261220000000_breeding_schema.sql` | 建立 24 張資料表、2 個檢視表、RLS 規則與 Storage bucket `breeding-genotypes` |
 | `migrations/20261220000100_breeding_admin_ingest_token.sql` | 匯入用一次性權杖表（不對外開放） |
+| `migrations/20261223000000_projects.sql` | 多專案：`project`、`project_dataset`、`project_result`、`pipeline_run.project_id`、bucket `breeding-projects`（**要在部署新版網頁與雲端流程之前套用**） |
 | `functions/breeding-ingest/index.ts` | 一次性匯入端點（目前線上版本已停用，回傳 410） |
 | `../scripts/load_g2f_demo.py` | 把原型資料（breeding.db、results/）與高密度基因型送進資料庫 |
 

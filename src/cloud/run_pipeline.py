@@ -1,5 +1,6 @@
 """Cloud Run Job 進入點：從 Supabase 讀資料 → 跑 s2–s7 → 產生 PDF → 結果寫回 Supabase。
 
+依 pipeline_run.project_id 決定跑哪一套：null＝G2F 示範資料（s2–s7）；有值＝該專案自己上傳的資料（project_*），只讀該專案的檔案。
 每次執行在 breeding.pipeline_run 留一筆紀錄（running → succeeded / failed），網頁可據此顯示進度。
 環境變數：
   RUN_ID        選填。網頁可先在 pipeline_run 插入 status='queued' 的一筆，再把 run_id 帶進來執行
@@ -26,6 +27,10 @@ STEPS = [("fetch", f"{HERE}/fetch_supabase.py", [OUT], "從 Supabase 讀取資�
          ("s7", f"{SRC}/s7_figs.py", [OUT], "報告圖"),
          ("report", f"{HERE}/report_pdf.py", [OUT, PRID], "PDF 報告"),
          ("publish", f"{HERE}/publish_supabase.py", [OUT, PRID], "寫回 Supabase")]
+# 使用者自建專案：不限作物、性狀與染色體數
+PROJECT_STEPS = [("fetch", f"{HERE}/project_fetch.py", [OUT, PRID], "讀取本專案上傳的資料"),
+                 ("analyze", f"{SRC}/project_analyze.py", [OUT], "品管、BLUE、GWAS、基因組預測與排名"),
+                 ("publish", f"{HERE}/project_publish.py", [OUT, PRID], "寫回本專案結果")]
 only = [s for s in os.environ.get("STEPS", "").split(",") if s]
 
 
@@ -45,8 +50,12 @@ with conn.cursor() as cur:
                      execution_name = excluded.execution_name, image = excluded.image""",
                 (PRID, os.environ.get("TRIGGERED_BY", "manual"), os.environ.get("CLOUD_RUN_EXECUTION"),
                  os.environ.get("IMAGE")))
+    cur.execute("select project_id from breeding.pipeline_run where run_id = %s", (PRID,))
+    project_id = cur.fetchone()[0]
 conn.close()
-print(f"=== pipeline run {PRID} ===", flush=True)
+if project_id:
+    STEPS = PROJECT_STEPS
+print(f"=== pipeline run {PRID}（{'專案 ' + project_id if project_id else 'G2F 示範資料'}）===", flush=True)
 
 timing, tail = {}, []
 try:
