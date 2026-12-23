@@ -59,6 +59,7 @@ tr.hl td,td.hl{background:var(--soft)}
 .terms{margin-top:14px;border:1px solid var(--line);border-radius:10px;padding:8px 14px;background:var(--card)}
 .terms summary{cursor:pointer;font-weight:700}
 .terms dl{margin:8px 0 0}.terms dt{font-weight:700;margin-top:8px}.terms dd{margin:2px 0 0;color:var(--mut);font-size:14.5px}
+.guide>div{margin-top:8px;font-size:14.5px}.guide table{margin:6px 0 10px}.guide p{margin:6px 0}.guide ol,.guide ul{margin:4px 0;padding-left:22px}
 .filters{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin:10px 0 14px}
 .filters label{display:flex;gap:6px;align-items:center;font-size:14.5px}
 .filters select,.filters input[type=text],.filters input[type=password]{min-height:38px;border-radius:8px;border:1px solid var(--line);background:var(--card);padding:0 10px}

@@ -40,12 +40,12 @@ export default async function ResultsPage({ params, searchParams }: { params: Pr
         <h2>候選材料排名</h2>
         <Explain>
           依您設定的選拔目標排序（{main.map((t) => `${t.name} ${res.weights[t.id]}`).join("、")}）。「未種過」代表只靠基因型預測，還沒有田間資料；
-          信賴度越接近 1 越可信。建議挑前幾名進入下一輪田間試驗驗證。
+          可靠度越接近 1 越可信。建議挑前幾名進入下一輪田間試驗驗證。
         </Explain>
         <div className="card scroll">
           <table>
             <thead><tr><th className="num">排名</th><th>品系</th><th>類型</th><th>田間資料</th><th className="num">選拔指數</th>
-              {main.map((t) => <th key={t.id} className="num">{label(t.id)}<br />預測（信賴度）</th>)}</tr></thead>
+              {main.map((t) => <th key={t.id} className="num">{label(t.id)}<br />預測（可靠度）</th>)}</tr></thead>
             <tbody>
               {res.ranking.slice(0, 50).map((r) => (
                 <tr key={String(r.germplasm_id)}>
@@ -109,7 +109,7 @@ export default async function ResultsPage({ params, searchParams }: { params: Pr
               </table>
               <p className="note">
                 四種模型使用完全相同的交叉驗證分組。貝氏模型的 r 比 GBLUP 高至少 0.02{reps > 1 && "，且每次重複都較高"}，排名才會改用貝氏模型；差距更小時沿用 GBLUP。
-                信賴度一律以 GBLUP 的親緣關係計算。
+                可靠度一律以 GBLUP 的親緣關係計算。
                 {d.markers_bayes !== undefined && d.markers_bayes < d.markers_used && `為控制運算時間，貝氏模型只使用沿染色體平均抽取的 ${int(d.markers_bayes)} 個標記，GBLUP 使用全部標記。`}
               </p>
             </div>

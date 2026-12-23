@@ -26,3 +26,13 @@ export function Terms({ keys }: { keys: (keyof typeof GLOSSARY)[] }) {
     </details>
   );
 }
+
+/** 「怎麼看這張表」：可展開的解讀說明，放在對應圖表旁 */
+export function Guide({ title = "怎麼看這張表", children }: { title?: string; children: React.ReactNode }) {
+  return (
+    <details className="terms guide">
+      <summary>{title}</summary>
+      <div>{children}</div>
+    </details>
+  );
+}

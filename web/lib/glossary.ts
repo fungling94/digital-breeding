@@ -1,5 +1,8 @@
 // 名詞解釋：介面用正式科學用語，這裡提供白話對照
 export const GLOSSARY: Record<string, { term: string; plain: string }> = {
+  snp: { term: "SNP（單一核苷酸多型性）", plain: "DNA 上某個固定位置，不同品系的那一個鹼基不同；每個 SNP 通常只有兩種鹼基，所以能記成帶 0、1、2 份。SNP 不是基因，多數本身沒有作用，但像路標，可指出附近可能有重要基因。" },
+  ld: { term: "連鎖不平衡（LD）", plain: "染色體上靠得近的 SNP 常整段一起傳給後代，因此彼此相關；GWAS 訊號常是一整段，預測前也會修剪掉高度重複的相鄰 SNP。" },
+  h2snp: { term: "SNP 遺傳率（h²）", plain: "扣除測交親本與族群結構後，雜交種之間的差異有多少比例可由這批 SNP 解釋（以 REML 估計）。用的是多地點平均表現，所以會比單一小區的遺傳率高。" },
   genotype: { term: "基因型（genotype）", plain: "每個品系在數萬個 DNA 位點（SNP 標記）上的鹼基組成，以 0／1／2 編碼；是預測的「先天」資訊。" },
   phenotype: { term: "表型（phenotype）", plain: "田間實際量測到的性狀，例如籽粒產量、散粉期、株高、收穫含水量。" },
   phenomics: { term: "表型體學（phenomics）", plain: "以無人機、感測器等高通量方式在生長季中重複量測的性狀，可作為預測的輔助性狀。" },
@@ -13,7 +16,7 @@ export const GLOSSARY: Record<string, { term: string; plain: string }> = {
   gxe: { term: "基因型 × 環境交互作用（G×E）", plain: "同一基因型在不同環境的排名會改變的現象；模型同時考慮基因型與環境共變量，才能預測各基因型在特定地點的表現。" },
   cv: { term: "交叉驗證（cross-validation）", plain: "把部分資料藏起來當作「未知」，用其餘資料建模後預測，再與實測值比較，以評估模型在新材料上的準確度。" },
   pearson: { term: "預測準確度（Pearson r）", plain: "預測值與實測值的相關係數（−1 至 1）。育種上，新品系產量 r≈0.4–0.5 已足以大幅減少需要田間試驗的組合。" },
-  reliability: { term: "信賴度（reliability）", plain: "育種值估計的可靠程度（0–1），越接近 1 表示資料越充分。" },
+  reliability: { term: "可靠度（reliability）", plain: "模型對育種值估計有多少把握（0–1）＝1 −（估計的不確定程度 ÷ 原本的遺傳差異）。遺傳率越高、自己的後代種過越多環境、親緣相近的材料種得越多，可靠度越高。它是模型自己的估計，不是成功機率；判斷準不準請看預測準確度 r。" },
   si: { term: "選拔指數（selection index）", plain: "依育種目標把多個性狀加權合成的單一分數，例如「產量越高越好、收穫含水量越低越好」。" },
   tester: { term: "測交種（tester）", plain: "與待測自交系雜交、用來評估其配合力的固定親本。" },
 };
