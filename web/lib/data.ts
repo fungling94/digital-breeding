@@ -17,9 +17,13 @@ const DEMO: RunSet = {
   ids: { blue: "g2f_qc_blue", gwas: "g2f_gwas_hd", gp: "g2f_gp_cv", gxe: "g2f_gxe_cv", rank: "g2f_rank_2021" },
 };
 
-const cloudSet = (r: { run_id: string; created_at: Date; report_path: string | null }): RunSet => ({
+const TPE = (d: Date) => new Date(d.getTime() + 8 * 3600e3).toISOString(); // 台北時間（UTC+8）
+const dayLabel = (d: Date) => TPE(d).slice(0, 10).replaceAll("-", "/");
+
+const cloudSet = (r: { run_id: string; created_at: Date; report_path: string | null }, sameDay: boolean): RunSet => ({
   id: r.run_id,
-  label: `雲端執行 ${r.run_id}`,
+  // 顯示「日期＋分析」；同一天有多次時加上時間（台北時間）區分
+  label: `${dayLabel(r.created_at)}${sameDay ? ` ${TPE(r.created_at).slice(11, 16)}` : ""} 分析`,
   kind: "cloud",
   createdAt: r.created_at.toISOString(),
   reportPath: r.report_path,
@@ -28,7 +32,8 @@ const cloudSet = (r: { run_id: string; created_at: Date; report_path: string | n
   },
 });
 
-/** 可選的結果版本：成功的雲端執行（新到舊）＋原型匯入的示範結果 */
+/** 可選的結果版本：成功的雲端執行（新到舊）。原型匯入的示範結果不列在選單（資料仍保留，?run=g2f 仍可開啟）；
+ *  只有在還沒有任何雲端執行時才以它作為預設。 */
 export async function listRunSets(): Promise<RunSet[]> {
   const sql = await db();
   const rows = await sql<{ run_id: string; created_at: Date; report_path: string | null }[]>`
@@ -36,13 +41,17 @@ export async function listRunSets(): Promise<RunSet[]> {
     where p.status = 'succeeded' and p.project_id is null
       and exists (select 1 from breeding.analysis_run a where a.pipeline_run_id = p.run_id)
     order by p.created_at desc limit 10`;
-  return [...rows.map(cloudSet), DEMO];
+  const perDay = new Map<string, number>();
+  for (const r of rows) perDay.set(dayLabel(r.created_at), (perDay.get(dayLabel(r.created_at)) || 0) + 1);
+  const sets = rows.map((r) => cloudSet(r, (perDay.get(dayLabel(r.created_at)) || 0) > 1));
+  return sets.length ? sets : [DEMO];
 }
 
 export async function resolveRunSet(param?: string | string[]): Promise<{ sets: RunSet[]; cur: RunSet }> {
   const sets = await listRunSets();
   const want = Array.isArray(param) ? param[0] : param;
-  return { sets, cur: sets.find((s) => s.id === want) || sets[0] };
+  const cur = sets.find((s) => s.id === want) || (want === DEMO.id ? DEMO : sets[0]);
+  return { sets: sets.includes(cur) ? sets : [...sets, cur], cur };
 }
 
 export type PipelineRun = {
