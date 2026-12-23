@@ -33,7 +33,7 @@ export async function listRunSets(): Promise<RunSet[]> {
   const sql = await db();
   const rows = await sql<{ run_id: string; created_at: Date; report_path: string | null }[]>`
     select p.run_id, p.created_at, p.report_path from breeding.pipeline_run p
-    where p.status = 'succeeded'
+    where p.status = 'succeeded' and p.project_id is null
       and exists (select 1 from breeding.analysis_run a where a.pipeline_run_id = p.run_id)
     order by p.created_at desc limit 10`;
   return [...rows.map(cloudSet), DEMO];
@@ -56,7 +56,7 @@ export async function listPipelineRuns(limit = 20): Promise<PipelineRun[]> {
   return sql<PipelineRun[]>`
     select run_id, status, triggered_by, execution_name, started_at, finished_at, created_at,
            report_path, figure_paths, summary, left(error, 4000) as error
-    from breeding.pipeline_run order by created_at desc limit ${limit}`;
+    from breeding.pipeline_run where project_id is null order by created_at desc limit ${limit}`;
 }
 
 export async function overviewCounts() {

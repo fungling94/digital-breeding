@@ -48,7 +48,7 @@ table{border-collapse:collapse;width:100%;font-size:14.5px}
 th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 th{font-size:13px;color:var(--mut);font-weight:700;white-space:nowrap}
 td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-tr.hl td{background:var(--soft)}
+tr.hl td,td.hl{background:var(--soft)}
 .tag{display:inline-block;font-size:12.5px;font-weight:700;border-radius:5px;padding:1px 8px;white-space:nowrap}
 .need{background:#4f9d4726;color:var(--leafink)}.opt{background:#9a643424;color:var(--soilink)}.auto{background:#f2c23030;color:var(--cornink)}
 .st-queued{background:#9a643424;color:var(--soilink)}.st-running{background:#f2c23030;color:var(--cornink)}
@@ -74,3 +74,6 @@ pre.log{white-space:pre-wrap;font-size:12.5px;max-height:240px;overflow:auto;bac
 .login{max-width:420px;margin:12vh auto;padding:28px}
 .login input{width:100%;min-height:44px;border-radius:9px;border:1px solid var(--line);background:var(--card);padding:0 12px;margin:10px 0 14px}
 footer{border-top:1px solid var(--line);padding:18px 0 40px;color:var(--mut);font-size:13.5px}
+.form label{display:block;font-size:14.5px;font-weight:700;margin-bottom:12px}
+.form input{display:block;width:100%;min-height:42px;margin-top:4px;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:0 10px;font-weight:400}
+.weights{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,170px),1fr));gap:4px 16px}

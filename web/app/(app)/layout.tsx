@@ -18,6 +18,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </Link>
           <span className="src">{DEMO_LABEL}</span>
           <div className="right">
+            <Link href="/projects">所有專案</Link>
             <form action="/logout" method="post"><button type="submit">登出</button></form>
           </div>
         </div>
