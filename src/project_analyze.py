@@ -1,21 +1,27 @@
 """專案流程步驟 2：通用分析（不限作物、性狀、染色體數；自交系、族群個體或雜交種皆可）。
 
 輸入：project_fetch.py 產生的 project.json 與 data/*.gz（只有本專案的資料）
-流程：基因型品管 → 各試驗遺傳力 → 跨環境 BLUE → GWAS（LOCO 混合模型）→ GBLUP 交叉驗證 → 全部材料排名 → 建議雜交組合
+流程：基因型品管 → 各試驗遺傳力 → 跨環境 BLUE → GWAS（LOCO 混合模型）→ GBLUP 與貝氏模型（BayesA／B／Cπ）交叉驗證比較 → 全部材料排名 → 建議雜交組合
 輸出：result.json（網頁顯示用）、ranking.csv、crosses.csv、gwas_regions.csv、blue.csv、manhattan.png
 用法：python3 project_analyze.py <輸出資料夾>
 """
-import csv, gzip, io, itertools, json, logging, os, re, sys
+import csv, gzip, io, itertools, json, logging, os, re, sys, time
+from concurrent.futures import ThreadPoolExecutor
 import numpy as np, pandas as pd
 from scipy import stats
 from scipy.sparse import csr_matrix, hstack
 from scipy.sparse.linalg import lsqr
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bayes
 from lib import EigenMM, gblup_predict
 
 OUT = sys.argv[1]
 MIN_TRAIN, MIN_CV, MIN_GWAS = 20, 30, 50
 REGION_BP = 2_000_000
+CV_REPS, CV_ITER = 4, 3000
+BAYES_MARKERS = 5000    # 貝氏模型的標記上限；超過時依物理位置等距抽稀（GBLUP 與 GWAS 仍用全部標記）
+BAYES_BUDGET = 2.5e12   # 貝氏交叉驗證的總運算量上限（材料 × 標記 × 取樣次數），4 核心約 10–15 分鐘（實測 1.7e12 約 7 分鐘）；超過時先減少重複次數，再減少標記
+MIN_GAIN = 0.02         # 貝氏模型的 r 至少要比 GBLUP 高這麼多、且每次重複都較高，排名才改用貝氏模型
 pj = json.load(open(f"{OUT}/project.json"))
 DS = pj["datasets"]
 warn = []
@@ -235,12 +241,29 @@ def mm_for(mask, C, c=None):
     return eig[k]
 
 
+def cv_score(y, ph, h, both):
+    """Pearson r；自交系與雜交種並存時分開計算再加權平均，避免把兩群的平均差異算成準確度"""
+    r = [(np.corrcoef(y[s], ph[s])[0, 1], s.sum()) for s in ([h == 0, h == 1] if both else [np.ones(len(y), bool)])
+         if s.sum() >= 10 and np.std(ph[s]) > 0 and np.std(y[s]) > 0]
+    return float(np.average([a for a, _ in r], weights=[b for _, b in r])) if r else None
+
+
 pcs = np.linalg.eigh(G)[1][:, ::-1][:, :3]
+# 貝氏模型的運算量安排：由資料大小決定（不看實際秒數），同一份資料每次執行的結果才會相同
+n_ok = [int(k) for k in B[TR].notna().sum() if k >= MIN_CV]
+unit_cost = max(sum(n_ok), 1) * 0.8 * CV_ITER * 5 * len(bayes.MODELS)  # 每個標記、每次重複
+m_bayes = max(min(m, BAYES_MARKERS, int(BAYES_BUDGET / unit_cost)), min(m, 1000))
+reps = int(np.clip(BAYES_BUDGET / (unit_cost * m_bayes), 1, CV_REPS))
+bk = bayes.thin_markers(chrom, pos, np.minimum(p, 1 - p), m_bayes)
+Zb = np.ascontiguousarray(X[:, bk].T)
+print(f"貝氏模型使用 {len(bk)} 個標記；交叉驗證重複 {reps} 次", flush=True)
+pool = ThreadPoolExecutor(os.cpu_count() or 1)
 for t in TR:
     y_all = B[t].values.astype(float)
     ok = ~np.isnan(y_all)
     o = {"id": t, "name": name(t), "unit": unit(t), "weight": weights.get(t, 0), "n": int(ok.sum()),
          "n_env": int(plots.loc[plots[t].notna(), "study_id"].nunique()), "h2": None, "cv_r": None, "cv_sd": None,
+         "model": "GBLUP", "models": [], "cv_reps": reps,
          "lambda": None, "n_sig": None, "regions": []}
     trait_out.append(o)
     if ok.sum() < MIN_TRAIN or np.nanstd(y_all) == 0:
@@ -262,21 +285,37 @@ for t in TR:
     rank[f"{t}_blue"] = y_all
     rank[f"_{t}_g"] = rank[f"{t}_pred"]
     o["h2"] = float(mm.h2)
-    # 交叉驗證：5 折、以母本分組、重複 4 次
+    # 交叉驗證：5 折、以母本分組、重複數次；所有模型用完全相同的分組
     ug = np.unique(group[ok])
     if ok.sum() >= MIN_CV and len(ug) >= 5:
-        rs = []
-        for seed in range(4):
-            fold = dict(zip(ug, np.random.default_rng(seed).permutation(len(ug)) % 5))
-            f = np.array([fold[x] for x in group[ok]]); ph = np.empty(ok.sum())
-            Ko = G[np.ix_(ok, ok)]
+        t0 = time.time()
+        Co, Ko, Zo, h = Call[ok], G[np.ix_(ok, ok)], Zb[:, ok], is_h[ok]
+        jobs = []
+        ph = {k: np.empty((reps, len(y))) for k in ["GBLUP", *bayes.MODELS]}
+        for rep in range(reps):
+            fold = dict(zip(ug, np.random.default_rng(rep).permutation(len(ug)) % 5))
+            f = np.array([fold[x] for x in group[ok]])
             for k in range(5):
                 tr, te = np.where(f != k)[0], np.where(f == k)[0]
-                ph[te] = gblup_predict(Ko, y, Call[ok], tr, te)[0]
-            r = [(np.corrcoef(y[s], ph[s])[0, 1], s.sum()) for s in ([is_h[ok] == 0, is_h[ok] == 1] if both else [np.ones(len(y), bool)])
-                 if s.sum() >= 10 and np.std(ph[s]) > 0 and np.std(y[s]) > 0]
-            if r: rs.append(np.average([a for a, _ in r], weights=[b for _, b in r]))
-        if rs: o["cv_r"], o["cv_sd"] = float(np.mean(rs)), float(np.std(rs))
+                ph["GBLUP"][rep, te] = gblup_predict(Ko, y, Co, tr, te)[0]
+                jobs += [(b, rep, te, pool.submit(bayes.predict, b, Zo, y, Co, tr, te, n_iter=CV_ITER, seed=rep * 5 + k + 1))
+                         for b in bayes.MODELS]
+        for b, rep, te, job in jobs:
+            ph[b][rep, te] = job.result()
+        score = {k: [cv_score(y, v[i], h, both) for i in range(reps)] for k, v in ph.items()}
+        score = {k: v for k, v in score.items() if None not in v}
+        o["models"] = [{"model": k, "r": float(np.mean(v)), "sd": float(np.std(v)) if reps > 1 else None} for k, v in score.items()]
+        if "GBLUP" in score:
+            better = [k for k in score if k != "GBLUP" and np.mean(score[k]) - np.mean(score["GBLUP"]) >= MIN_GAIN
+                      and all(np.greater(score[k], score["GBLUP"]))]
+            if better: o["model"] = max(better, key=lambda k: np.mean(score[k]))
+            o["cv_r"], o["cv_sd"] = next((x["r"], x["sd"]) for x in o["models"] if x["model"] == o["model"])
+        if o["model"] != "GBLUP":  # 排名改用較準的貝氏模型；信賴度仍以 GBLUP 的親緣關係計算
+            eff, fix, _, _ = bayes.fit(o["model"], Zo, y, Co, n_iter=3 * CV_ITER, burn=CV_ITER, seed=1)
+            rank[f"{t}_pred"] = Call @ fix + eff @ Zb
+            rank[f"_{t}_g"] = rank[f"{t}_pred"]
+        print(f"{t} 模型比較（{time.time() - t0:.0f} 秒）：" + "、".join(f"{x['model']} {x['r']:.3f}" for x in o["models"])
+              + f" → 採用 {o['model']}", flush=True)
     else:
         note(f"{name(t)}：材料少於 {MIN_CV} 個，無法可靠估計預測準確度")
     if ok.sum() < MIN_GWAS:
@@ -370,7 +409,7 @@ if scan:
 clean = lambda df: json.loads(df.to_json(orient="records", double_precision=5, force_ascii=False))
 result = {"project": {"id": pj["project_id"], "name": pj["name"], "crop": pj["crop"]}, "weights": used,
           "data": {"germplasm": int(len(germ)), "genotyped": int(len(samples)), "hybrids_inferred": int(len(hy)),
-                   "markers_in": int(n_marker_in), "markers_used": int(m), "chromosomes": len(CHR),
+                   "markers_in": int(n_marker_in), "markers_used": int(m), "markers_bayes": int(len(bk)), "chromosomes": len(CHR),
                    "studies": int(plots.study_id.nunique()), "plots": int(len(plots)),
                    "tested_and_genotyped": int((B[TR].notna().any(axis=1)).sum()), "untested_genotyped": int((~rank.tested).sum())},
           "input_files": {k: v["file_name"] for k, v in DS.items()},

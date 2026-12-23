@@ -48,7 +48,7 @@ table{border-collapse:collapse;width:100%;font-size:14.5px}
 th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 th{font-size:13px;color:var(--mut);font-weight:700;white-space:nowrap}
 td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-tr.hl td{background:var(--soft)}
+tr.hl td,td.hl{background:var(--soft)}
 .tag{display:inline-block;font-size:12.5px;font-weight:700;border-radius:5px;padding:1px 8px;white-space:nowrap}
 .need{background:#4f9d4726;color:var(--leafink)}.opt{background:#9a643424;color:var(--soilink)}.auto{background:#f2c23030;color:var(--cornink)}
 .st-queued{background:#9a643424;color:var(--soilink)}.st-running{background:#f2c23030;color:var(--cornink)}
