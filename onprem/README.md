@@ -17,6 +17,7 @@
 | `corn_g2f.zip` | 玉米 G2F 示範資料（標記精簡為 4,464 個），由 `scripts/onprem_corn` 產生 |
 | `make_samples.py` | 產生示範 Excel（玉米 2018–2020 訓練、2021 預測、2021 實測值）、空白範本、圖示 |
 | `build.ps1`、`installer.iss` | 在 Windows 上組出安裝檔 |
+| `build_linux.sh`、`start_linux.sh` | 組出 Linux／WSL 版壓縮檔（`MICROMAMBA=路徑 ./build_linux.sh`），以及它的啟動程式 |
 | `smoke.py` | 安裝後的完整試跑（GitHub Actions 每次都在封鎖對外網路的 Windows 上執行） |
 
 開發時可直接執行：`python onprem/make_samples.py onprem/samples && python onprem/app.py`（套件見 `requirements-win.txt`）。
@@ -24,6 +25,6 @@
 ## 限制
 
 - 一次只跑一個分析；一台電腦一位使用者。
-- 沒有程式碼簽章，第一次安裝時 Windows 會顯示「已保護您的電腦」。
+- 沒有程式碼簽章，第一次安裝時 Windows 會顯示「已保護您的電腦」。開啟「智慧型應用程式控制」的 Windows 11 會直接封鎖，無法只放行單一程式；這種電腦可在 WSL 執行 Linux 版（試用），正式交付則需要簽章。
 - Excel 一張工作表最多 16,384 欄，標記更多時請用 VCF 或 CSV。
 - 示範資料的標記數與雲端玉米示範（約 30.9 萬個）不同，分析流程也不同（雲端另有測交種效應與 G×E 模型），數字不會完全相同。
