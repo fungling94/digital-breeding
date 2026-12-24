@@ -14,10 +14,10 @@ $sig = Get-AuthenticodeSignature dist\app\python\python.exe
 if ($sig.Status -ne "Valid" -or $sig.SignerCertificate.Subject -notmatch "Python Software Foundation") { throw "Python 簽章不正確：$($sig.Status)" }
 Set-Content dist\app\python\python312._pth "python312.zip`n.`nLib\site-packages" -Encoding ascii
 
-# 2. 套件（版本固定）；刪掉用不到的測試檔
+# 2. 套件（版本固定）；刪掉用不到的測試檔（numpy 執行時會用到自己的 tests，不能刪）
 $site = "dist\app\python\Lib\site-packages"
 python -m pip install --disable-pip-version-check --no-deps --only-binary=:all: --platform win_amd64 --python-version 3.12 --target $site -r requirements-win.txt
-Get-ChildItem $site -Recurse -Directory -Filter tests | Remove-Item -Recurse -Force -ErrorAction Ignore
+Get-ChildItem $site -Directory -Exclude numpy | Get-ChildItem -Recurse -Directory -Filter tests | Remove-Item -Recurse -Force -ErrorAction Ignore
 Remove-Item "$site\bin" -Recurse -Force -ErrorAction Ignore
 
 # 3. numba 需要的 Visual C++ 執行檔放在 python.exe 旁邊，沒裝過的電腦也能用（微軟允許隨程式散布）
@@ -37,6 +37,7 @@ Copy-Item ..\src\project_analyze.py, ..\src\bayes.py, ..\src\lib.py dist\app\app
 Copy-Item samples\corn_*.xlsx, samples\template.xlsx dist\app\app\samples
 Copy-Item samples\icon.ico dist\app\app
 & $py -m compileall -q dist\app\app dist\app\python\Lib
+& $py -X utf8 -c "import scipy.stats, scipy.sparse.linalg, scipy.optimize, pandas, numba, matplotlib.pyplot, python_calamine, openpyxl"
 
 # 5. 安裝檔
 $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
