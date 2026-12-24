@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>數位育種地端版</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css">
+<style>
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.plist{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr))}
+button.card{display:block;width:100%;text-align:left}button.card:hover{border-color:var(--corn)}
+ul.issues{margin:4px 0 0;padding-left:20px;font-weight:400}
+.link{background:none;border:0;padding:0;color:var(--leafink);text-decoration:underline}
+#msg{position:sticky;top:0;z-index:2}#msg p{margin:0 0 14px;padding:10px 14px;border-radius:9px;background:var(--card);border:1px solid var(--line)}
+img.plot{width:100%;height:auto;background:#fff;border-radius:8px}
+</style>
+</head>
+<body>
+<header id="top"><div class="wrap" id="bar">
+  <button id="brand" style="background:none;border:0;padding:0">數位育種地端版</button><span class="src">資料只存在這台電腦</span>
+  <div class="right"><button id="quit">結束程式</button></div>
+</div></header>
+<main class="wrap"><div id="msg" role="status"></div><div id="view"></div></main>
+<footer><div class="wrap" id="foot"></div></footer>
+<script src="/app.js"></script>
+</body>
+</html>

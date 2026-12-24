@@ -24,8 +24,8 @@ export type ProjectResult = {
   traits: {
     id: string; name: string; unit: string; weight: number; n: number; n_env: number; h2: number | null; cv_r: number | null;
     cv_sd: number | null; lambda: number | null; n_sig: number | null; regions: Region[]; skipped?: string;
-    /** 以下三項在加入貝氏模型之前的舊結果沒有 */
-    model?: string; models?: { model: string; r: number; sd: number | null }[]; cv_reps?: number;
+    /** 以下各項在加入貝氏模型之前的舊結果沒有 */
+    model?: string; models?: { model: string; r: number; sd: number | null }[]; cv_reps?: number; cv_testers?: number;
   }[];
   environments: { study_id: string; trait: string; n_plots: number; n_entries: number; mean: number; h2: number | null }[];
   ranking: Record<string, string | number | boolean | null>[];

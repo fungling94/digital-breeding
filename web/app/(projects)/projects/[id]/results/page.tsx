@@ -83,6 +83,7 @@ export default async function ResultsPage({ params, searchParams }: { params: Pr
           </table>
           <p className="note">
             預測準確度：5 折交叉驗證{reps > 1 ? `重複 ${reps} 次` : ""}，同一母本的材料整組藏起來再預測（模擬從未種過的新材料）。{reps > 1 && "± 為重複間的標準差。"}
+            {res.traits.some((t) => t.cv_testers) && "有共同父本（測交種）時，r 是在同一測交種內計算再平均，不含測交種之間的差異。"}
           </p>
         </div>
         {compared.length > 0 && (

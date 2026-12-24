@@ -241,9 +241,15 @@ def mm_for(mask, C, c=None):
     return eig[k]
 
 
-def cv_score(y, ph, h, both):
-    """Pearson r；自交系與雜交種並存時分開計算再加權平均，避免把兩群的平均差異算成準確度"""
-    r = [(np.corrcoef(y[s], ph[s])[0, 1], s.sum()) for s in ([h == 0, h == 1] if both else [np.ones(len(y), bool)])
+def cv_strata(h, tester):
+    """準確度的分群：自交系一群；同一父本（測交種）配出至少 10 個雜交種時各自一群，其餘雜交種一群。
+    分群計算 r 再加權平均，避免把自交系與雜交種、或不同測交種之間的平均差異算成準確度"""
+    size = pd.Series(tester[h == 1]).value_counts()
+    return np.array(["自交系" if not a else f"測交種 {b}" if b and size[b] >= 10 else "雜交種" for a, b in zip(h, tester)])
+
+
+def cv_score(y, ph, strata):
+    r = [(np.corrcoef(y[s], ph[s])[0, 1], s.sum()) for s in (strata == g for g in np.unique(strata))
          if s.sum() >= 10 and np.std(ph[s]) > 0 and np.std(y[s]) > 0]
     return float(np.average([a for a, _ in r], weights=[b for _, b in r])) if r else None
 
@@ -263,7 +269,7 @@ for t in TR:
     ok = ~np.isnan(y_all)
     o = {"id": t, "name": name(t), "unit": unit(t), "weight": weights.get(t, 0), "n": int(ok.sum()),
          "n_env": int(plots.loc[plots[t].notna(), "study_id"].nunique()), "h2": None, "cv_r": None, "cv_sd": None,
-         "model": "GBLUP", "models": [], "cv_reps": reps,
+         "model": "GBLUP", "models": [], "cv_reps": reps, "cv_testers": 0,
          "lambda": None, "n_sig": None, "regions": []}
     trait_out.append(o)
     if ok.sum() < MIN_TRAIN or np.nanstd(y_all) == 0:
@@ -289,7 +295,8 @@ for t in TR:
     ug = np.unique(group[ok])
     if ok.sum() >= MIN_CV and len(ug) >= 5:
         t0 = time.time()
-        Co, Ko, Zo, h = Call[ok], G[np.ix_(ok, ok)], Zb[:, ok], is_h[ok]
+        Co, Ko, Zo = Call[ok], G[np.ix_(ok, ok)], Zb[:, ok]
+        strata = cv_strata(is_h[ok], info.parent2.values[ok]) if both or is_h[ok].all() else np.full(len(y), "全部")
         jobs = []
         ph = {k: np.empty((reps, len(y))) for k in ["GBLUP", *bayes.MODELS]}
         for rep in range(reps):
@@ -302,8 +309,9 @@ for t in TR:
                          for b in bayes.MODELS]
         for b, rep, te, job in jobs:
             ph[b][rep, te] = job.result()
-        score = {k: [cv_score(y, v[i], h, both) for i in range(reps)] for k, v in ph.items()}
+        score = {k: [cv_score(y, v[i], strata) for i in range(reps)] for k, v in ph.items()}
         score = {k: v for k, v in score.items() if None not in v}
+        o["cv_testers"] = int(sum(g.startswith("測交種") for g in np.unique(strata)))
         o["models"] = [{"model": k, "r": float(np.mean(v)), "sd": float(np.std(v)) if reps > 1 else None} for k, v in score.items()]
         if "GBLUP" in score:
             better = [k for k in score if k != "GBLUP" and np.mean(score[k]) - np.mean(score["GBLUP"]) >= MIN_GAIN
@@ -390,7 +398,7 @@ if scan:
     import matplotlib; matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     logging.getLogger("matplotlib.font_manager").setLevel(logging.ERROR)
-    plt.rcParams.update({"font.family": ["WenQuanYi Zen Hei", "DejaVu Sans"], "axes.spines.top": False, "axes.spines.right": False})
+    plt.rcParams.update({"font.family": ["WenQuanYi Zen Hei", "Microsoft JhengHei", "DejaVu Sans"], "axes.spines.top": False, "axes.spines.right": False})
     show = sorted(scan, key=lambda t: -abs(weights.get(t, 0)))[:6]
     fig, axes = plt.subplots(len(show), 1, figsize=(12, 2.9 * len(show)), squeeze=False)
     for ax, t in zip(axes[:, 0], show):
