@@ -2,6 +2,7 @@
 1. 以全部資料訓練 GBLUP（測交種固定 + 自交系標記效應），得到每個性狀的育種值與可靠度
 2. 自交系（parent1）排名：多性狀選拔指數 = z(產量) − 0.5·z(收穫含水量)，並限制開花期不晚於族群中位數 +2 天
 3. 雜交種排名：G×E 模型（M2）預測其在 2021 年各目標環境的產量 → 平均與穩定性（跨環境標準差）
+4. 同一模型也用於自交系與未測試的新組合，補上目標環境的優勢與穩定性（只作參考欄位，不影響 2 的名次）
 """
 import sys, os, json, sqlite3
 import numpy as np, pandas as pd
@@ -118,12 +119,15 @@ d = em[em.study_id.isin(EPC.index) & em.YLD.notna() & em.germplasm_id.isin(geno.
 testers = germ.parent2.value_counts(); testers = testers[testers >= 100].index
 
 
-def design(hyb, env):
-    tt = germ.parent2.reindex(hyb).values
+def design_from(tt, Gm, Em):
+    """tt：測交種名稱；Gm：基因型主成分；Em：環境主成分（三者逐列對應）"""
     Tm = np.column_stack([(tt == t) for t in testers]).astype(float)
-    Gm = GPC.loc[hyb].values; Em = EPC.loc[env].values
-    return np.column_stack([Tm, np.einsum("ij,ik->ijk", Tm, Em).reshape(len(hyb), -1), Gm,
-                            np.einsum("ij,ik->ijk", Gm[:, :20], Em).reshape(len(hyb), -1)])
+    return np.column_stack([Tm, np.einsum("ij,ik->ijk", Tm, Em).reshape(len(tt), -1), Gm,
+                            np.einsum("ij,ik->ijk", Gm[:, :20], Em).reshape(len(tt), -1)])
+
+
+def design(hyb, env):
+    return design_from(germ.parent2.reindex(hyb).values, GPC.loc[hyb].values, EPC.loc[env].values)
 
 
 # 只學「環境內離差」：預測值＝比該環境平均多（少）幾 Mg/ha
@@ -134,6 +138,35 @@ model = RidgeCV(alphas=np.logspace(0, 6, 25)).fit(sc.transform(Xd), ydev)
 targets = [e for e in EPC.index if year.get(e) == 2021]
 H = geno.index.values
 P = np.column_stack([model.predict(sc.transform(design(H, np.repeat(e, len(H))))) for e in targets])
+
+
+def predict_new(l1, tst):
+    """自交系 × 測交種的任意組合（不必種過）在各目標環境的預測優勢，回傳 組合 × 環境"""
+    g1, g2 = (Pg[sidx[p2v[x]].values] for x in (l1, tst))
+    Zn = (g1 + g2) // 2 - 2 * pfreq
+    # 投影到訓練用的基因型主成分：Zn·Z'·U / √λ（對訓練集內的雜交種，結果等於 GPC）
+    Gm = Zn @ (Z.T @ evec[:, :kG]) / (2 * (pfreq * (1 - pfreq)).sum()) / np.sqrt(ev[:kG])
+    return np.column_stack([model.predict(sc.transform(design_from(np.asarray(tst), Gm, np.repeat(EPC.loc[[e]].values, len(Gm), 0))))
+                            for e in targets])
+
+
+ENV_COLS = ["pred_adv_target_env", "pred_sd_across_envs", "pred_worst_env_adv"]
+env_stats = lambda A: np.column_stack([A.mean(1), A.std(1), A.min(1)])
+if os.path.exists(f"{OUT}/ranking_untested_combos_top30.csv") and "Pg" in globals():
+    # 新組合：與表 9 相同的定義（比該環境所有雜交種平均多幾 Mg/ha）
+    if len(new_top):
+        new_top = new_top.copy(); new_top[ENV_COLS] = env_stats(predict_new(new_top.parent1.values, new_top.tester.values))
+        # 測交種在幾個目標環境有實際試驗（≥5 個雜交種）；0 代表測交種×環境的部分完全是外推
+        n_obs = d[d.study_id.isin(targets)].assign(t=lambda x: germ.parent2.reindex(x.germplasm_id).values).groupby(["t", "study_id"]).size()
+        new_top["tester_n_target_envs"] = new_top.tester.map(n_obs[n_obs >= 5].groupby("t").size()).fillna(0).astype(int)
+        new_top.to_csv(f"{OUT}/ranking_untested_combos_top30.csv", index=False)
+    # 自交系：現有雜交種配到的測交種不同，直接平均會讓配到強測交種者占便宜。
+    # 因此讓每個自交系都與同一組測交種虛擬配對、取平均，再減去全部自交系在該環境的平均。
+    common = [t for t in main_testers if t in testers and t in p2v.index]
+    if common:
+        A = np.mean([predict_new(np.array(lines_), np.repeat(t, len(lines_))) for t in common], axis=0)
+        top_lines = top_lines.join(pd.DataFrame(env_stats(A - A.mean(0)), index=lines_, columns=ENV_COLS))
+        top_lines.to_csv(f"{OUT}/ranking_lines_top30.csv", index_label="parent1")
 hyb = pd.DataFrame({"parent1": germ.parent1.values, "tester": germ.parent2.values,
                     "pred_adv_vs_env_mean_2021": P.mean(1), "pred_sd_across_envs": P.std(1),
                     "pred_worst_env_adv": P.min(1), "YLD_rel": gebv.YLD_rel.values,

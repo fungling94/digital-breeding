@@ -34,7 +34,7 @@ offs = (chr_len + 5e6).cumsum().shift(fill_value=0)
 total = offs.iloc[-1] + chr_len.iloc[-1]
 names = {"DTA": "散粉天數", "YLD": "產量", "PH": "株高"}
 
-fig, axes = plt.subplots(3, 1, figsize=(W, 7.6), sharex=True)
+fig, axes = plt.subplots(3, 1, figsize=(W, 7.2), sharex=True)
 for ax, t in zip(axes, names):
     d = pd.read_csv(f"{OUT}/gwas_{t}_p01.csv")
     for c in chr_len.index:
@@ -70,7 +70,7 @@ cv = pd.read_csv(f"{OUT}/gp_cv_summary.csv")
 g = cv[cv.scheme.str.startswith("新")]
 order_m = [m for m in ["GBLUP", "rrBLUP", "RKHS", "隨機森林", "LightGBM"] if m in set(g.model)]
 traits = ["YLD", "DTA", "PH", "MOI"]; tnames = ["產量", "散粉天數", "株高", "收穫含水量"]
-fig, ax = plt.subplots(figsize=(W, 3.3))
+fig, ax = plt.subplots(figsize=(W, 2.35))
 cols = [BLUE, BLUE_L, AQUA, "#6a4ce2", "#f2a600"]
 w = 0.84 / len(order_m)
 for i, m in enumerate(order_m):
@@ -85,7 +85,7 @@ fig.tight_layout(); save(fig, "fig2_gp_accuracy")
 
 # ---------- 圖 3 G×E 模型比較 ----------
 gx = pd.read_csv(f"{OUT}/gxe_cv_summary.csv")
-fig, axes = plt.subplots(1, 2, figsize=(W, 3.1), sharey=True)
+fig, axes = plt.subplots(1, 2, figsize=(W, 2.9), sharey=True)
 for ax, sch in zip(axes, gx.scheme.unique()):
     e = gx[gx.scheme == sch]
     aux = ["+輔助" in m or "季中" in m for m in e.model]
