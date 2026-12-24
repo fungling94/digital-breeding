@@ -3,8 +3,8 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 /** 啟動雲端預測流程的按鈕；有流程在跑時每 20 秒自動更新頁面 */
-export function RunTrigger({ busy, url = "/api/run", label = "以最新資料執行預測流程", eta = "30–60 分鐘", disabled = false }: {
-  busy: boolean; url?: string; label?: string; eta?: string; disabled?: boolean;
+export function RunTrigger({ busy, url = "/api/run", label = "以最新資料執行預測流程", eta = "30–60 分鐘", disabled = false, body }: {
+  busy: boolean; url?: string; label?: string; eta?: string; disabled?: boolean; body?: Record<string, string>;
 }) {
   const router = useRouter();
   const [state, setState] = useState<"idle" | "sending" | "done" | "error">("idle");
@@ -20,7 +20,7 @@ export function RunTrigger({ busy, url = "/api/run", label = "以最新資料執
     setState("sending");
     setMsg("");
     try {
-      const res = await fetch(url, { method: "POST" });
+      const res = await fetch(url, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : { method: "POST" });
       const j = await res.json();
       if (!res.ok || !j.ok) throw new Error(j.error || `HTTP ${res.status}`);
       setState("done");

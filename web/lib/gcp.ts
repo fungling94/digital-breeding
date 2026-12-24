@@ -59,14 +59,15 @@ export const secrets = {
 
 // ---------- Cloud Run Job ----------
 /** 執行 Cloud Run Job，覆寫環境變數 RUN_ID 與 TRIGGERED_BY；回傳執行名稱（execution） */
-export async function runPipelineJob(runId: string, triggeredBy: string): Promise<string | null> {
+export async function runPipelineJob(runId: string, triggeredBy: string, extraEnv: Record<string, string> = {}): Promise<string | null> {
   const op = await gfetch(
     `https://run.googleapis.com/v2/projects/${GCP.projectId}/locations/${GCP.region}/jobs/${GCP.job}:run`,
     {
       method: "POST",
       body: JSON.stringify({
         overrides: {
-          containerOverrides: [{ env: [{ name: "RUN_ID", value: runId }, { name: "TRIGGERED_BY", value: triggeredBy }] }],
+          containerOverrides: [{ env: [{ name: "RUN_ID", value: runId }, { name: "TRIGGERED_BY", value: triggeredBy },
+            ...Object.entries(extraEnv).map(([name, value]) => ({ name, value }))] }],
         },
       }),
     },

@@ -2,6 +2,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { db } from "./db";
 import { runPipelineJob } from "./gcp";
+import type { Weights } from "./data";
 
 export type TriggerResult = { ok: true; runId: string; execution: string | null } | { ok: false; error: string };
 
@@ -11,7 +12,8 @@ export type TriggerResult = { ok: true; runId: string; execution: string | null 
  * 2. 在 breeding.pipeline_run 新增 status='queued'，並記下所屬專案（null＝G2F 示範資料）
  * 3. 呼叫 Cloud Run Admin API 執行 Job，把 RUN_ID 帶進容器；容器依 RUN_ID 查出專案，只讀該專案的資料
  */
-export async function triggerPipeline(projectId: string | null = null): Promise<TriggerResult> {
+/** selection：玉米示範的選拔權重與散粉期上限（第 4 頁設定），以環境變數 SELECTION 傳給 s6_rank.py */
+export async function triggerPipeline(projectId: string | null = null, selection?: Weights): Promise<TriggerResult> {
   const sql = await db();
   if (projectId) {
     await sql`update breeding.pipeline_run set status = 'failed', finished_at = now(), error = '超過 4 小時沒有完成，視為逾時'
@@ -32,7 +34,7 @@ export async function triggerPipeline(projectId: string | null = null): Promise<
     throw e;
   }
   try {
-    const execution = await runPipelineJob(runId, "web");
+    const execution = await runPipelineJob(runId, "web", selection ? { SELECTION: JSON.stringify(selection) } : {});
     await sql`update breeding.pipeline_run set execution_name = ${execution} where run_id = ${runId} and execution_name is null`;
     return { ok: true, runId, execution };
   } catch (e) {

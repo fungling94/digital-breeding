@@ -1,6 +1,7 @@
 """步驟 6：候選排名輸出（給育種人員做下一輪實驗）
 1. 以全部資料訓練 GBLUP（測交種固定 + 自交系標記效應），得到每個性狀的育種值與可靠度
-2. 自交系（parent1）排名：多性狀選拔指數 = z(產量) − 0.5·z(收穫含水量)，並限制開花期不晚於族群中位數 +2 天
+2. 自交系（parent1）排名：多性狀選拔指數 = Σ 權重 × z(性狀)，並限制散粉期不比全體中位數晚超過 N 天
+   權重與 N 由網站設定，以環境變數 SELECTION（JSON：yld/moi/dta/ph/dtaMax）傳入；未設定時用預設 1／−0.5／0／0／2
 3. 雜交種排名：G×E 模型（M2）預測其在 2021 年各目標環境的產量 → 平均與穩定性（跨環境標準差）
 4. 同一模型也用於自交系與未測試的新組合，補上目標環境的優勢與穩定性（只作參考欄位，不影響 2 的名次）
 """
@@ -18,6 +19,26 @@ geno = load_geno(OUT)
 germ = pd.read_sql("select * from germplasm", db).set_index("germplasm_id").loc[geno.index]
 blue = pd.read_csv(f"{OUT}/blue.csv", index_col=0).reindex(geno.index)
 G, Z = vanraden(geno.values)
+
+# 選拔條件（網站第 4 頁設定 → 觸發時帶入）
+SEL = {"yld": 1.0, "moi": -0.5, "dta": 0.0, "ph": 0.0, "dtaMax": 2.0}
+try:
+    SEL.update({k: float(v) for k, v in json.loads(os.environ.get("SELECTION") or "{}").items() if k in SEL and np.isfinite(float(v))})
+except (ValueError, TypeError) as e:
+    print("SELECTION 格式錯誤，改用預設值：", e)
+SEL_TRAIT = {"yld": "YLD", "moi": "MOI", "dta": "DTA", "ph": "PH"}
+print("選拔條件", SEL)
+
+
+def sel_index(df, sfx):
+    """Σ 權重 × z(性狀)；sfx 為欄位後綴（_g 育種值、_pred 預測值）"""
+    idx = pd.Series(0.0, index=df.index)
+    for k, t in SEL_TRAIT.items():
+        if SEL[k]:
+            c = df[t + sfx]; sd = c.std()
+            if sd > 0: idx += SEL[k] * (c - c.mean()) / sd
+    return idx
+
 
 gebv = pd.DataFrame(index=geno.index)
 marker_eff, tester_beta = {}, {}
@@ -43,14 +64,19 @@ for t in ["YLD", "DTA", "PH", "MOI"]:
 gebv["parent1"] = germ.parent1; gebv["tester"] = germ.parent2
 for t in ["YLD", "DTA", "MOI", "PH"]: gebv[t + "_blue"] = blue[t]
 gebv["n_env"] = blue["YLD_nenv"]
+# 自交系的試驗環境數＝其雜交後代合計種過的「不同」環境數（品管後、有產量者；同一環境不重複計算）
+_em = pd.read_csv(f"{OUT}/env_means.csv", usecols=["study_id", "germplasm_id", "YLD"]).dropna()
+_em = _em[_em.germplasm_id.isin(geno.index)]
+n_env_distinct = _em.assign(p1=germ.parent1.reindex(_em.germplasm_id).values).groupby("p1").study_id.nunique()
 
 # 自交系排名
 line = gebv.groupby("parent1").agg(YLD_g=("YLD_g", "mean"), MOI_g=("MOI_g", "mean"), DTA_g=("DTA_g", "mean"), PH_g=("PH_g", "mean"),
                                    YLD_rel=("YLD_rel", "max"), n_hybrids=("YLD_g", "size"), testers=("tester", lambda s: "、".join(sorted(set(s)))),
                                    n_env_total=("n_env", "sum"))
+line["n_env_total"] = n_env_distinct.reindex(line.index).fillna(0).astype(int)
 z = lambda s: (s - s.mean()) / s.std()
-line["index"] = z(line.YLD_g) - 0.5 * z(line.MOI_g)
-dta_limit = line.DTA_g.median() + 2
+line["index"] = sel_index(line, "_g")
+dta_limit = line.DTA_g.median() + SEL["dtaMax"]
 line["flowering_ok"] = line.DTA_g <= dta_limit
 line = line.sort_values("index", ascending=False)
 line["rank"] = np.arange(1, len(line) + 1)
@@ -96,8 +122,8 @@ if os.path.exists(f"{OUT}/hd_parents.npz") or os.path.exists(f"{OUT}/../out/hd_p
             out_rows.append({"parent1": l, "tester": tst, "tested_before": (l, tst) in tested,
                              **{f"{t}_pred": float(pred[t][i]) for t in pred}})
     combos = pd.DataFrame(out_rows)
-    combos["index"] = z(combos.YLD_pred) - 0.5 * z(combos.MOI_pred)
-    combos["flowering_ok"] = combos.DTA_pred <= combos.DTA_pred.median() + 2
+    combos["index"] = sel_index(combos, "_pred")
+    combos["flowering_ok"] = combos.DTA_pred <= combos.DTA_pred.median() + SEL["dtaMax"]
     combos = combos.sort_values("index", ascending=False)
     combos.to_csv(f"{OUT}/ranking_all_line_x_tester_combos.csv", index=False)
     new_top = combos[~combos.tested_before & combos.flowering_ok].head(30)
@@ -181,6 +207,7 @@ hyb.head(30).to_csv(f"{OUT}/ranking_hybrids_top30.csv")
 pd.DataFrame(P, index=H, columns=targets).round(3).to_csv(f"{OUT}/hybrid_by_env_2021_predictions.csv")
 json.dump({"h2": {t: round(float(gebv[t + "_h2"].iloc[0]), 3) for t in ["YLD", "DTA", "PH", "MOI"]},
            "dta_limit_g": round(float(dta_limit), 3), "n_lines": int(len(line)), "n_lines_flowering_ok": int(line.flowering_ok.sum()),
-           "target_envs_2021": targets, "corr_top_line_index_vs_obs": None},
+           "target_envs_2021": targets, "corr_top_line_index_vs_obs": None,
+           "selection": SEL, "n_env_distinct": True},
           open(f"{OUT}/ranking_meta.json", "w"), ensure_ascii=False, indent=1)
 print(top_lines.head(15).round(3).to_string()); print(hyb.head(15).round(3).to_string()); print(tester_eff)
