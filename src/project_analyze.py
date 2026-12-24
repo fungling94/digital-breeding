@@ -310,7 +310,7 @@ for t in TR:
                       and all(np.greater(score[k], score["GBLUP"]))]
             if better: o["model"] = max(better, key=lambda k: np.mean(score[k]))
             o["cv_r"], o["cv_sd"] = next((x["r"], x["sd"]) for x in o["models"] if x["model"] == o["model"])
-        if o["model"] != "GBLUP":  # 排名改用較準的貝氏模型；信賴度仍以 GBLUP 的親緣關係計算
+        if o["model"] != "GBLUP":  # 排名改用較準的貝氏模型；可靠度仍以 GBLUP 的親緣關係計算
             eff, fix, _, _ = bayes.fit(o["model"], Zo, y, Co, n_iter=3 * CV_ITER, burn=CV_ITER, seed=1)
             rank[f"{t}_pred"] = Call @ fix + eff @ Zb
             rank[f"_{t}_g"] = rank[f"{t}_pred"]
@@ -319,7 +319,7 @@ for t in TR:
     else:
         note(f"{name(t)}：材料少於 {MIN_CV} 個，無法可靠估計預測準確度")
     if ok.sum() < MIN_GWAS:
-        note(f"{name(t)}：訓練材料只有 {int(ok.sum())} 個，遺傳率、信賴度與未種過材料的排名都不穩定，請勿單獨作為選拔依據")
+        note(f"{name(t)}：訓練材料只有 {int(ok.sum())} 個，遺傳率、可靠度與未種過材料的排名都不穩定，請勿單獨作為選拔依據")
     # GWAS
     if ok.sum() >= MIN_GWAS and len(CHR) >= 2:
         C = np.column_stack([Call, pcs])[ok]

@@ -33,7 +33,7 @@ export default async function ResultsPage({ params, searchParams }: { params: Pr
       </div>
       {changed && <p className="explain">這份結果產生之後，專案資料又更新過。要納入新資料，請<Link href={`/projects/${p.project_id}/analysis`}>重新執行分析</Link>。</p>}
       {res.warnings.length > 0 && (
-        <div className="card"><h3>請留意</h3><ul style={{ margin: 0, paddingLeft: 20 }}>{res.warnings.map((w) => <li key={w}>{w}</li>)}</ul></div>
+        <div className="card"><h3>請留意</h3><ul style={{ margin: 0, paddingLeft: 20 }}>{res.warnings.map((w) => <li key={w}>{w.replaceAll("信賴度", "可靠度")}</li>)}</ul></div>
       )}
 
       <section>
