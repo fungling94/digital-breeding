@@ -47,7 +47,7 @@ jobs:
           $app = "$env:LOCALAPPDATA\Programs\DigitalBreeding"
           "APP=$app" >> $env:GITHUB_ENV
           foreach ($e in "python", "pythonw") { New-NetFirewallRule -DisplayName "block $e" -Direction Outbound -Program "$app\python\$e.exe" -Action Block | Out-Null }
-          & "$app\python\python.exe" -c "import urllib.request as u`ntry: u.urlopen('https://www.python.org', timeout=10)`nexcept OSError as e: print('對外連線已封鎖：', e)`nelse: raise SystemExit('對外連線沒有被封鎖')"
+          & "$app\python\python.exe" -X utf8 -c "import urllib.request as u`ntry: u.urlopen('https://www.python.org', timeout=10)`nexcept OSError as e: print('對外連線已封鎖：', e)`nelse: raise SystemExit('對外連線沒有被封鎖')"
 
       - name: 從桌面捷徑啟動，再結束
         run: |
@@ -65,7 +65,7 @@ jobs:
         run: python -X utf8 onprem/smoke.py "$env:APP\python\python.exe" "$env:APP\app\app.py" onprem/samples/tomato.xlsx 190 results/tomato
 
       - name: 玉米示範資料
-        run: python -X utf8 onprem/smoke.py "$env:APP\python\python.exe" "$env:APP\app\app.py" "$env:APP\app\samples\corn.xlsx" 3412 results/corn
+        run: python -X utf8 onprem/smoke.py "$env:APP\python\python.exe" "$env:APP\app\app.py" "$env:APP\app\samples\corn_train.xlsx" 3412 results/corn "$env:APP\app\samples\corn_predict.xlsx" "$env:APP\app\samples\corn_answer.xlsx"
 
       - name: 解除安裝
         run: |

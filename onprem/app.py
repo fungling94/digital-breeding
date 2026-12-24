@@ -14,18 +14,22 @@ from urllib.request import Request, urlopen
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)  # 內附的精簡版 Python 不會自動加入程式所在資料夾
-import intake
+import forecast, intake
 
 ROOT = os.path.dirname(HERE)
 first = lambda *ps: next((p for p in ps if os.path.exists(p)), ps[0])
 ANALYZE = first(f"{HERE}/src/project_analyze.py", f"{ROOT}/src/project_analyze.py")  # 前者：安裝後；後者：開發時
 STATIC = {"/": (f"{HERE}/static/index.html", "text/html"), "/app.js": (f"{HERE}/static/app.js", "text/javascript"),
-          "/style.css": (first(f"{HERE}/static/style.css", f"{ROOT}/web/app/globals.css"), "text/css")}
-SAMPLES = {"corn": ("玉米G2F示範資料.xlsx", f"{HERE}/samples/corn.xlsx"), "template": ("空白範本.xlsx", f"{HERE}/samples/template.xlsx")}
-RESULTS = {"results.xlsx": "分析結果.xlsx", "ranking.csv": "完整排名.csv", "crosses.csv": "雜交組合.csv", "gwas_regions.csv": "GWAS區段.csv",
+          "/style.css": (first(f"{HERE}/static/style.css", f"{ROOT}/web/app/globals.css"), "text/css"),
+          "/icon.ico": (first(f"{HERE}/icon.ico", f"{HERE}/samples/icon.ico"), "image/x-icon")}
+SAMPLES = {**{k: (n, f"{HERE}/samples/{k}.xlsx") for k, n in [("corn_train", "玉米訓練資料2018-2020.xlsx"), ("corn_predict", "玉米預測名單2021.xlsx"),
+                                                               ("corn_answer", "玉米實測值2021.xlsx")]},
+           "template": ("空白範本.xlsx", f"{HERE}/samples/template.xlsx")}
+RESULTS = {"results.xlsx": "分析結果.xlsx", "predict.csv": "預測名單.csv", "ranking.csv": "完整排名.csv", "crosses.csv": "雜交組合.csv", "gwas_regions.csv": "GWAS區段.csv",
            "blue.csv": "平均表現BLUE.csv", "manhattan.png": "曼哈頓圖.png"}
 PORTS = range(8765, 8785)
 KEEP_RUNS = 5
+SLOTS = {"train": "data", "predict": "predict", "answer": "answer"}  # 訓練資料、要預測的材料、事後實測值
 MAX_UPLOAD = 4 * 1024 ** 3
 WIN = os.name == "nt"
 LOCK = threading.RLock()  # 保護專案檔案與執行狀態
@@ -65,7 +69,7 @@ def memory_need(have):
     if not g: return 0
     lines, markers = (g["n_cols"], g["n_rows"]) if g["file_format"] == "vcf" else (g["n_rows"], g["n_cols"])
     n = max(lines, have.get("germplasm", {}).get("n_rows", 0))
-    return int(5e8 + 12 * n * markers + 300 * n * n)
+    return int(5e8 + 12 * n * markers + 220 * n * n + 24 * n * min(20000, markers / 5))
 
 
 # ---------- 專案 ----------
@@ -111,17 +115,31 @@ class Store:
         d = self.dir(pid)
         have = intake.metas(f"{d}/data")
         checks = read_json(f"{d}/checks.json", {})
+        extra = {k: [{"id": ds, "file": v["file_name"], "issues": checks.get(k, {}).get(ds, [])} for ds, v in intake.metas(f"{d}/{k}").items()]
+                 for k in ("predict", "answer")}
+        checks = checks.get("train", {})
         traits = have.get("plots", {}).get("trait_columns", [])
         m = read_json(f"{d}/meta.json")
         w = {t: m["weights"].get(t, 0) for t in traits}
         miss, mem, ram = intake.missing(have), memory_need(have), total_memory()
         errors = [k for k in have if any(i["level"] == "error" for i in checks.get(k, []))]
+        bad = [x["id"] for x in extra["predict"] if any(i["level"] == "error" for i in x["issues"])]
         block = ("還缺少：" + "、".join(map(intake.label, miss)) + "。" if miss
                  else "請先修正有錯誤的資料：" + "、".join(map(intake.label, errors)) + "。" if errors
+                 else "請先修正或移除要預測的材料：" + "、".join(map(intake.label, bad)) + "。" if bad
                  else f"這份資料估計需要 {mem / 2 ** 30:.0f} GB 記憶體，這台電腦只有 {ram / 2 ** 30:.0f} GB。請先減少標記數（例如每 50 kb 留 1 個）。" if mem > 0.85 * ram
                  else "請先設定並儲存選拔目標。" if not any(w.values()) else "")
-        return {"id": pid, **m, "weights": w, "missing": miss, "blocker": block, "memory_gb": round(mem / 2 ** 30, 1), "runs": self.runs(pid),
+        return {"id": pid, **m, "weights": w, "missing": miss, "blocker": block, "memory_gb": round(mem / 2 ** 30, 1), **extra, "runs": self.runs(pid),
                 "datasets": [{"id": k, "file": v["file_name"], "issues": checks.get(k, [])} for k, v in have.items()]}
+
+    def forecast(self, pid, out):
+        """預測名單前 50 名；使用者放了實測值就一併對答案"""
+        if not os.path.exists(f"{out}/predict.json"): return {}
+        with open(f"{out}/predict.csv", encoding="utf-8-sig", newline="") as f: rows = [r for _, r in zip(range(50), csv.DictReader(f))]
+        ans, ok = f"{self.dir(pid)}/answer", self.detail(pid)["answer"]
+        ok = ok and not any(i["level"] == "error" for i in ok[0]["issues"])
+        return {"predict": {**read_json(f"{out}/predict.json"), "rows": rows,
+                            "score": forecast.evaluate(out, ans, read_json(f"{out}/project.json")["target"]["weights"]) if ok else None}}
 
     def busy(self, pid=None):
         return bool(self.proc) and (pid is None or self.proc[0] == pid)
@@ -131,20 +149,25 @@ class Store:
         if self.busy(pid): raise UserError("分析執行中，結束後才能更改這個專案")
         return d
 
-    def import_file(self, pid, path, name, sheet=None, force=None):
+    def recheck(self, d):
+        write_json(f"{d}/checks.json", {"train": intake.check(f"{d}/data"), "predict": intake.check_predict(f"{d}/predict", f"{d}/data"),
+                                        "answer": intake.check_answer(f"{d}/answer", f"{d}/data")})
+
+    def import_file(self, pid, path, name, sheet=None, force=None, slot="train"):
         with LOCK:
             d = self.edit(pid)
-            found = intake.import_file(path, name, f"{d}/data", sheet, force)
-            write_json(f"{d}/checks.json", intake.check(f"{d}/data"))
+            os.makedirs(f"{d}/{SLOTS[slot]}", exist_ok=True)
+            found = intake.import_file(path, name, f"{d}/{SLOTS[slot]}", sheet, force, ("plots",) if slot == "answer" else None)
+            self.recheck(d)
         return found
 
-    def remove_dataset(self, pid, ds):
+    def remove_dataset(self, pid, ds, slot):
         with LOCK:
             d = self.edit(pid)
-            if ds not in intake.DATASETS: raise UserError("沒有這種資料集")
+            if ds not in intake.DATASETS or slot not in SLOTS: raise UserError("沒有這種資料集")
             for ext in ("gz", "json"):
-                if os.path.exists(f"{d}/data/{ds}.{ext}"): os.remove(f"{d}/data/{ds}.{ext}")
-            write_json(f"{d}/checks.json", intake.check(f"{d}/data"))
+                if os.path.exists(f := f"{d}/{SLOTS[slot]}/{ds}.{ext}"): os.remove(f)
+            self.recheck(d)
 
     def set_weights(self, pid, weights):
         with LOCK:
@@ -167,6 +190,9 @@ class Store:
             out = f"{d}/runs/{rid}"
             if os.path.exists(out): raise UserError("請稍候一秒再執行")
             shutil.copytree(f"{d}/data", f"{out}/data")
+            if info["predict"]:
+                forecast.merge(f"{d}/data", f"{d}/predict", f"{out}/data")
+                write_json(f"{out}/targets.json", forecast.targets(f"{d}/predict"))
             ds = {k: {**v, "path": f"{out}/data/{k}.gz"} for k, v in intake.metas(f"{out}/data").items()}
             write_json(f"{out}/project.json", {"project_id": pid, "name": info["name"], "crop": info["crop"],
                                                "target": {"weights": info["weights"]}, "datasets": ds})
@@ -192,6 +218,7 @@ class Store:
         try:
             if st["status"] == "running":
                 if code == 0:
+                    if os.path.exists(f"{out}/targets.json"): forecast.write_list(out, read_json(f"{out}/targets.json"))
                     export_excel(out)
                     st["status"] = "succeeded"
                 else:
@@ -236,11 +263,12 @@ def export_excel(out):
     from openpyxl.cell import WriteOnlyCell
     from openpyxl.styles import Font
     wb = Workbook(write_only=True)
-    for sheet, f in [("候選材料排名", "ranking.csv"), ("建議雜交組合", "crosses.csv"), ("GWAS 區段", "gwas_regions.csv"), ("平均表現 BLUE", "blue.csv")]:
+    for sheet, f in [("預測名單", "predict.csv"), ("候選材料排名", "ranking.csv"), ("建議雜交組合", "crosses.csv"), ("GWAS 區段", "gwas_regions.csv"), ("平均表現 BLUE", "blue.csv")]:
+        if not os.path.exists(f"{out}/{f}"): continue
         ws = wb.create_sheet(sheet); ws.freeze_panes = "A2"
         with open(f"{out}/{f}", encoding="utf-8-sig", newline="") as fh:
             rd = csv.reader(fh); hdr = next(rd)
-            text = {i for i, h in enumerate(hdr) if h in ("germplasm_id", "type", "parent1", "parent2", "trait", "marker", "chrom", "level")}
+            text = {i for i, h in enumerate(hdr) if h in ("germplasm_id", "type", "parent1", "parent2", "trait", "marker", "chrom", "level", "tested")}
             head = [WriteOnlyCell(ws, h) for h in hdr]
             for c in head: c.font = Font(bold=True)
             ws.append(head)
@@ -339,16 +367,17 @@ class Handler(BaseHTTPRequestHandler):
                 names = {x["name"] for x in s.list()}
                 name = next(n for n in (f"玉米 G2F 示範{f'（{i}）' if i else ''}" for i in range(1000)) if n not in names)
                 pid = s.create(name, "玉米（美國 G2F 公開資料）", {"YLD_t_ha": 1.0, "MOI_pct": -0.5})
-                s.import_file(pid, SAMPLES["corn"][1], SAMPLES["corn"][0]); return {"id": pid}
+                for slot in ("train", "predict"): s.import_file(pid, SAMPLES[f"corn_{slot}"][1], SAMPLES[f"corn_{slot}"][0], slot=slot)
+                return {"id": pid}
             case ("GET", "projects", pid): return s.detail(pid)
             case ("DELETE", "projects", pid): return s.delete(pid)
             case ("PUT", "projects", pid, "weights"): return s.set_weights(pid, self.body(size))
-            case ("DELETE", "projects", pid, "data", ds): return s.remove_dataset(pid, ds)
+            case ("DELETE", "projects", pid, "data", ds): return s.remove_dataset(pid, ds, q.get("slot", "train"))
             case ("POST", "projects", pid, "files"): return self.upload(pid, q, size)
             case ("POST", "projects", pid, "run"): return {"id": s.start(pid)}
             case ("GET", "projects", pid, "runs", rid):
                 d = s.run_dir(pid, rid)
-                return {**read_json(f"{d}/status.json"), "log": s.log(d)[-6000:], "result": read_json(f"{d}/result.json")}
+                return {**read_json(f"{d}/status.json"), "log": s.log(d)[-6000:], "result": read_json(f"{d}/result.json"), **s.forecast(pid, d)}
             case ("GET", "projects", pid, "runs", rid, f) if f in RESULTS:
                 path = f"{s.run_dir(pid, rid)}/{f}"
                 if not os.path.exists(path): return False
@@ -366,6 +395,8 @@ class Handler(BaseHTTPRequestHandler):
         if not name or not size: raise UserError("檔案是空的")
         if size > MAX_UPLOAD: raise UserError("檔案超過 4 GB")
         if force and force not in intake.DATASETS: raise UserError("沒有這種資料集")
+        slot = q.get("slot", "train")
+        if slot not in SLOTS: raise UserError("沒有這個放檔位置")
         fd, tmp = tempfile.mkstemp(dir=self.store.data, suffix=".upload")
         try:
             with os.fdopen(fd, "wb") as f:
@@ -374,7 +405,7 @@ class Handler(BaseHTTPRequestHandler):
                     b = self.rfile.read(min(left, 1 << 20))
                     if not b: raise ConnectionError
                     f.write(b); left -= len(b)
-            return {"found": self.store.import_file(pid, tmp, name, q.get("sheet"), force)}
+            return {"found": self.store.import_file(pid, tmp, name, q.get("sheet"), force, slot)}
         finally: os.remove(tmp)
 
 

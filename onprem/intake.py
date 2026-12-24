@@ -2,7 +2,7 @@
 
 檢核規則與網頁版 web/components/Validator.tsx 相同；欄位定義來自 spec.json（由 make_spec.mjs 產生）。
 """
-import csv, datetime as dt, gzip, io, json, math, os, re, zipfile
+import csv, datetime as dt, gzip, io, json, math, os, re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SPEC = json.load(open(f"{HERE}/spec.json", encoding="utf-8"))
@@ -48,17 +48,13 @@ def as_table(rows):
 
 
 def read_excel(path):
-    import openpyxl
+    from python_calamine import CalamineError, CalamineWorkbook
     try:
-        wb = openpyxl.load_workbook(open(path, "rb"), read_only=True, data_only=True)
-    except (zipfile.BadZipFile, KeyError, ValueError, OSError) as e:
-        raise BadFile("無法開啟這個 Excel 檔。若檔案有設定密碼，請先移除密碼；舊版 .xls 請另存為 .xlsx。") from e
-    try:
-        for ws in wb.worksheets:
-            ws.reset_dimensions()  # 有些軟體寫出的範圍資訊不正確，會漏讀
-            yield ws.title, *as_table([[cell_text(v) for v in r] for r in ws.iter_rows(values_only=True)])
-    finally:
-        wb.close()
+        wb = CalamineWorkbook.from_path(path)
+        for title in wb.sheet_names:
+            yield title, *as_table([[cell_text(v) for v in r] for r in wb.get_sheet_by_name(title).to_python()])
+    except CalamineError as e:
+        raise BadFile("無法開啟這個 Excel 檔。若檔案有設定密碼，請先移除密碼，再另存為 .xlsx。") from e
 
 
 def read_csv(path):
@@ -141,17 +137,17 @@ def fix_dates(ds, rows, cmap):
 
 
 # ---------- 存入專案 ----------
-def import_file(path, name, folder, sheet=None, force=None):
+def import_file(path, name, folder, sheet=None, force=None, only=None):
     """讀一個檔案，把認得的資料集存進 folder（<資料集>.gz＋<資料集>.json）。
 
     回傳 [{sheet, dataset, rows}]；dataset 為 None 代表認不出來。sheet＋force：使用者指定某工作表的資料集類型。
+    only：只收這些資料集（「對答案」只需要小區觀測）。
     """
-    if re.search(r"\.(xls|xlsb|ods)$", name, re.I):
-        raise BadFile("不支援這個格式。請用 Excel 開啟後另存為「Excel 活頁簿（.xlsx）」。")
     if is_vcf(path, name):
+        if only: raise BadFile("這裡請放 Excel 或 CSV 檔。")
         save_vcf(path, name, folder)
         return [{"sheet": None, "dataset": "genotype", "rows": None}]
-    if re.search(r"\.xls[xm]$", name, re.I): tables = read_excel(path)
+    if re.search(r"\.(xls[xmb]?|ods)$", name, re.I): tables = read_excel(path)
     elif re.search(r"\.(csv|tsv|txt)$", name, re.I): tables = [(None, *read_csv(path))]
     else: raise BadFile("只接受 Excel（.xlsx）、CSV、TSV 或 VCF 檔。")
     out, todo = [], {}
@@ -160,6 +156,9 @@ def import_file(path, name, folder, sheet=None, force=None):
         if not rows:
             out.append({"sheet": title, "dataset": None, "rows": 0}); continue
         ds = force or detect(title or name, hdr, rows)
+        if only and ds not in only:
+            if ds is None: out.append({"sheet": title, "dataset": None, "rows": len(rows)})
+            continue
         if ds in todo:
             raise BadFile(f"工作表「{todo[ds][0]}」和「{title}」都像是「{label(ds)}」，請只保留一個。")
         if ds: todo[ds] = (title, hdr, rows)
@@ -221,9 +220,66 @@ def check(folder):
     have, tab = metas(folder), {}
     for ds, m in have.items():
         if m["file_format"] == "csv":
-            with gzip.open(f"{folder}/{ds}.gz", "rt", encoding="utf-8", newline="") as f:
-                rd = csv.reader(f); hdr = next(rd); tab[ds] = (hdr, list(rd), map_columns(ds, hdr))
+            tab[ds] = load(folder, ds)
     return {ds: check_one(ds, m, tab) for ds, m in have.items()}
+
+
+def check_predict(folder, train):
+    """預測用資料：代號與標記可以出現在預測用或訓練用任一邊"""
+    have, base, out = metas(folder), metas(train), {}
+    rd = lambda d, ds: csv_ids(d, ds, "germplasm_id")
+    lines = rd(folder, "germplasm") | rd(train, "germplasm")
+    for ds, m in have.items():
+        issues = out[ds] = []
+        add = lambda level, msg: issues.append({"level": level, "msg": msg})
+        if ds == "genotype":
+            old = base.get("genotype")
+            if m["file_format"] == "vcf" or (old and old["file_format"] == "vcf"):
+                add("error", "使用 VCF 時，請把訓練與預測的材料放在同一個 VCF，並放在「訓練資料」。"); continue
+            issues += check_one(ds, m, {ds: load(folder, ds)})
+            if old:
+                mine, his = set(header(folder, ds)[1:]), header(train, ds)[1:]
+                n = sum(h in mine for h in his)
+                if n < 0.8 * len(his): add("error", f"訓練資料的 {len(his):,} 個標記中，這裡只有 {n:,} 個相同。兩份檔案必須使用同一組標記。")
+                else: add("ok", f"與訓練資料共用 {n:,} 個標記。")
+        elif ds in ("plots", "germplasm"):
+            if "germplasm_id" not in m["column_map"]: add("error", "缺少必要欄位：germplasm_id"); continue
+            mine = rd(folder, ds)
+            if ds == "germplasm": issues += check_one(ds, m, {ds: load(folder, ds)}); continue
+            lost = mine - lines
+            if lost: add("error", f"{len(lost)} 個 germplasm_id 不在品系名錄中，例：{'、'.join(sorted(lost)[:3])}")
+            else: add("ok", f"要預測 {len(mine):,} 個材料。")
+            if m["trait_columns"]: add("warn", f"含有性狀數值（{'、'.join(m['trait_columns'][:5])}），預測時不會使用。")
+        else: add("ok", f"{m['n_rows']:,} 列，已存檔。")
+    if have and not {"plots", "germplasm"} & set(have):
+        first = next(iter(have)); out[first].append({"level": "error", "msg": "還缺少要預測的材料清單，請放入「小區觀測」或「品系名錄」。"})
+    return out
+
+
+def check_answer(folder, train):
+    out, m = [], metas(folder).get("plots")
+    if not m: return {}
+    lost = [c for c in ("study_id", "germplasm_id") if c not in m["column_map"]]
+    known = metas(train).get("plots", {}).get("trait_columns", [])
+    same = [t for t in m["trait_columns"] if t in known]
+    if lost: out.append({"level": "error", "msg": f"缺少必要欄位：{'、'.join(lost)}"})
+    if not same: out.append({"level": "error", "msg": f"沒有和訓練資料同名的性狀欄（訓練資料：{'、'.join(known)}）。"})
+    if not out: out.append({"level": "ok", "msg": f"{m['n_rows']:,} 列實測資料，可比對性狀：{'、'.join(same)}"})
+    return {"plots": out}
+
+
+def load(folder, ds):
+    with gzip.open(f"{folder}/{ds}.gz", "rt", encoding="utf-8", newline="") as f:
+        rd = csv.reader(f); hdr = next(rd); return hdr, list(rd), map_columns(ds, hdr)
+
+
+def header(folder, ds):
+    with gzip.open(f"{folder}/{ds}.gz", "rt", encoding="utf-8", newline="") as f: return [h.strip() for h in next(csv.reader(f))]
+
+
+def csv_ids(folder, ds, col):
+    if not os.path.exists(f"{folder}/{ds}.gz"): return set()
+    return (ids({ds: load(folder, ds)}, ds, col) or set()) - {""}
 
 
 def ids(tab, ds, col):

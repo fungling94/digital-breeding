@@ -18,14 +18,37 @@ def number(v):
     return int(f) if f.is_integer() and "." not in v else f
 
 
-for name, path in SOURCES.items():
-    wb = Workbook(write_only=True)
+
+
+def read(path):
     with zipfile.ZipFile(path) as z:
         files = {os.path.basename(f): f for f in z.namelist()}
-        for ds in SIX:
-            ws = wb.create_sheet(intake.label(ds)); ws.freeze_panes = "B2"
-            for r in csv.reader(io.StringIO(z.read(files[intake.SPEC["templates"][ds]]).decode("utf-8-sig"))): ws.append([number(v) if v else None for v in r])
+        return {ds: list(csv.reader(io.StringIO(z.read(files[intake.SPEC["templates"][ds]]).decode("utf-8-sig")))) for ds in SIX}
+
+
+def save(name, tables):
+    wb = Workbook(write_only=True)
+    for ds, rows in tables.items():
+        ws = wb.create_sheet(intake.label(ds)); ws.freeze_panes = "B2"
+        for r in rows: ws.append([number(v) if v else None for v in r])
     wb.save(f"{out}/{name}.xlsx")
+
+
+save("tomato", read(SOURCES["tomato"]))
+# 玉米：2018–2020 年訓練、2021 年預測；預測檔不含任何 2021 年實測值，實測值另存一檔供事後對答案
+corn = read(SOURCES["corn"])
+year = {r[0]: r[1] for r in corn["trials"][1:]}
+for name, keep in [("corn_train", lambda s: year[s] < "2021"), ("corn_predict", lambda s: year[s] == "2021")]:
+    pick = lambda ds, i, ok: [corn[ds][0]] + [r for r in corn[ds][1:] if ok(r[i])]
+    plots = pick("plots", 0, keep)
+    hyb = {r[2] for r in plots[1:]}
+    par = {p for r in corn["germplasm"][1:] if r[0] in hyb for p in r[2:4]}
+    t = {"germplasm": pick("germplasm", 0, lambda g: g in hyb or g in par), "genotype": pick("genotype", 0, lambda g: g in par),
+         "marker_map": corn["marker_map"], "trials": pick("trials", 0, keep), "plots": plots, "traits": corn["traits"]}
+    if name == "corn_predict":
+        save("corn_answer", {"plots": [r[:3] + r[5:] for r in plots]})
+        t["plots"] = [r[:5] for r in plots]; del t["traits"]
+    save(name, t)
 
 wb = Workbook(); ws = wb.active; ws.title = "填寫說明"
 ws.append(["工作表", "欄位", "必填", "說明", "範例"]); head(ws)

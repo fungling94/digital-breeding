@@ -11,10 +11,11 @@
 |---|---|
 | `app.py` | 本機網頁伺服器（只開放 127.0.0.1，需啟動時產生的通行碼）、專案管理、執行分析 |
 | `intake.py` | 讀取與檢核 Excel／CSV／VCF；規則同 `web/components/Validator.tsx` |
+| `forecast.py` | 訓練與預測分開放檔時的合併、預測名單、用事後實測值對答案 |
 | `spec.json` | 欄位規格，由 `node onprem/make_spec.mjs` 從 `web/lib/templates.ts` 產生 |
 | `static/` | 畫面；樣式沿用 `web/app/globals.css` |
 | `corn_g2f.zip` | 玉米 G2F 示範資料（標記精簡為 4,464 個），由 `scripts/onprem_corn` 產生 |
-| `make_samples.py` | 產生示範 Excel、空白範本、圖示 |
+| `make_samples.py` | 產生示範 Excel（玉米 2018–2020 訓練、2021 預測、2021 實測值）、空白範本、圖示 |
 | `build.ps1`、`installer.iss` | 在 Windows 上組出安裝檔 |
 | `smoke.py` | 安裝後的完整試跑（GitHub Actions 每次都在封鎖對外網路的 Windows 上執行） |
 
