@@ -9,7 +9,7 @@ const STATE: Record<string, string> = {
   SC: "南卡羅來納", TX: "德州", WI: "威斯康辛", ON: "加拿大安大略", GE: "德國",
 };
 import {
-  analysisSummary, DEFAULT_WEIGHTS, gxeMatrix, isDefaultWeights, parseWeights, rankingRows, resolveRunSet, testerEffects, testerList,
+  analysisSummary, DEFAULT_WEIGHTS, gxeMatrix, selectionText, weightQuery, isDefaultWeights, parseWeights, rankingRows, resolveRunSet, testerEffects, testerList,
   WEIGHT_KEYS, type RankKind, type Weights,
 } from "@/lib/data";
 
@@ -21,8 +21,7 @@ const W_FIELDS: { k: keyof Weights; label: string; hint: string; step: string }[
   { k: "dta", label: "散粉期", hint: "希望早熟填負數", step: "0.1" },
   { k: "ph", label: "株高", hint: "希望矮稈填負數", step: "0.1" },
 ];
-const wText = (w: Weights) =>
-  `${W_FIELDS.filter((f) => w[f.k] !== 0).map((f) => `${f.label} ${w[f.k]}`).join("、") || "全部為 0"}；散粉期不晚於族群中位數 + ${w.dtaMax} 天`;
+const wText = selectionText;
 
 const KINDS: { k: RankKind; label: string }[] = [
   { k: "hybrid", label: "雜交種排名" },
@@ -45,8 +44,7 @@ export default async function ScreeningPage({ searchParams }: { searchParams: SP
   const rr = cur.ids.rank;
   const w = parseWeights((k) => sp[k]);
   const custom = !isDefaultWeights(w);
-  const wq: Record<string, string> = custom
-    ? Object.fromEntries((Object.entries(WEIGHT_KEYS) as [keyof Weights, string][]).map(([k, q]) => [q, String(w[k])])) : {};
+  const wq: Record<string, string> = custom ? weightQuery(w) : {};
   const wqs = new URLSearchParams(wq).toString();
   const [rows, testers, te, meta, gxe] = await Promise.all([
     rankingRows(kind, rr, { tester, untestedOnly: untested, floweringOk: fok, limit: 50, weights: w }),
@@ -55,7 +53,9 @@ export default async function ScreeningPage({ searchParams }: { searchParams: SP
     analysisSummary(rr),
     gxeMatrix(rr, 20),
   ]);
-  const summ = (meta?.summary || {}) as { n_env_distinct?: boolean; h2?: Record<string, number>; n_lines?: number; n_lines_flowering_ok?: number; target_envs_2021?: string[] };
+  const summ = (meta?.summary || {}) as { selection?: Partial<Weights>; n_env_distinct?: boolean; h2?: Record<string, number>; n_lines?: number; n_lines_flowering_ok?: number; target_envs_2021?: string[] };
+  const pdfW: Weights = { ...DEFAULT_WEIGHTS, ...(summ.selection || {}) };
+  const sameAsPdf = (Object.keys(DEFAULT_WEIGHTS) as (keyof Weights)[]).every((k) => Number(pdfW[k]) === w[k]);
   const base = `run=${encodeURIComponent(cur.id)}`;
   const qs = new URLSearchParams({ run: cur.id, kind, ...(tester ? { tester } : {}), ...(untested ? { untested: "1" } : {}), ...(fok ? { fok: "1" } : {}), ...wq });
   const cellMap = new Map(gxe.cells.map((c) => [`${c.g}|${c.s}`, Number(c.v)]));
@@ -107,15 +107,18 @@ export default async function ScreeningPage({ searchParams }: { searchParams: SP
           <table>
             <tbody>
               <tr><th>目前網頁排名使用</th><td>{wText(w)}{custom ? "（自訂）" : "（預設）"}</td></tr>
-              <tr><th>PDF 報告使用</th><td>{wText(DEFAULT_WEIGHTS)}（雲端流程固定設定）</td></tr>
+              <tr><th>這次 PDF 報告使用</th><td>{wText(pdfW)}</td></tr>
               {summ.target_envs_2021 && <tr><th>目標環境</th><td>2021 年 {summ.target_envs_2021.length} 個試驗環境</td></tr>}
               {summ.h2 && <tr><th>SNP 遺傳率 h²</th><td>{Object.entries(summ.h2).map(([k, v]) => `${k} ${num(v)}`).join("、")}</td></tr>}
             </tbody>
           </table>
           <p className="note">
             選拔條件只影響「自交系排名」與「全部組合」兩個分頁；「雜交種排名」依 G×E 模型預測之產量優勢排序，不使用權重。
-            {custom && " 目前網頁上的名次與 PDF 報告不同，屬正常現象。"}
+            {!sameAsPdf && " 目前網頁上的名次與這次的 PDF 報告不同，屬正常現象。"}
           </p>
+          {!sameAsPdf && (
+            <p><a className="btn sm" href={`/reports?${new URLSearchParams(weightQuery(w)).toString()}`}>用這組條件產生新的 PDF 報告 →</a></p>
+          )}
         </div>
         <div className="card scroll">
           <h2>測交種效應（籽粒產量，Mg/ha）</h2>

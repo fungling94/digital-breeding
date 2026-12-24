@@ -1,7 +1,7 @@
 import { Explain } from "@/components/Explain";
 import { RunTrigger } from "@/components/RunTrigger";
 import { dt } from "@/components/fmt";
-import { listPipelineRuns } from "@/lib/data";
+import { isDefaultWeights, listPipelineRuns, parseWeights, selectionText, weightQuery } from "@/lib/data";
 import { GCP } from "@/lib/config";
 
 const STATUS: Record<string, string> = { queued: "排隊中", running: "執行中", succeeded: "完成", failed: "失敗" };
@@ -15,7 +15,9 @@ function duration(a: Date | null, b: Date | null) {
   return s >= 3600 ? `${Math.floor(s / 3600)} 小時 ${Math.round((s % 3600) / 60)} 分` : `${Math.floor(s / 60)} 分 ${s % 60} 秒`;
 }
 
-export default async function ReportsPage() {
+export default async function ReportsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const sp = await searchParams;
+  const w = parseWeights((k) => sp[k]);
   const runs = await listPipelineRuns(20);
   const busy = runs.some((r) => (r.status === "queued" || r.status === "running") && Date.now() - new Date(r.created_at).getTime() < 4 * 3600e3);
   return (
@@ -28,12 +30,18 @@ export default async function ReportsPage() {
             → G×E 模型 → 候選排名 → 產生 PDF 報告並寫回 Supabase。每次執行保留最近 3 次結果。
           </p>
         </div>
-        <RunTrigger busy={busy} />
+        <RunTrigger busy={busy} body={weightQuery(w)} />
       </div>
       <Explain>
         按下按鈕後，網頁會請 Google 的雲端主機開機、跑完整套分析，跑完自動關機，只按實際運算時間計費（免費額度每月約可跑 7 次）。
         網頁本身不做計算。完成後可在下表下載 PDF 報告，並在各頁上方的「分析結果版本」選單切換到這次的結果。
       </Explain>
+
+      <p className="note">
+        本次執行的選拔條件：{selectionText(w)}{isDefaultWeights(w) ? "（預設）" : "（自訂）"}。
+        要改條件，請到 <a href={`/screening?kind=line${isDefaultWeights(w) ? "" : `&${new URLSearchParams(weightQuery(w)).toString()}`}`}>第 4 頁「全面篩選」</a>
+        填好後按「用這組條件產生新的 PDF 報告」。
+      </p>
 
       <section>
         <h2>執行紀錄</h2>

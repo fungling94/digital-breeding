@@ -195,6 +195,14 @@ export function parseWeights(get: (k: string) => string | null | undefined): Wei
   return w;
 }
 
+const W_LABEL: [keyof Weights, string][] = [["yld", "籽粒產量"], ["moi", "收穫含水量"], ["dta", "散粉期"], ["ph", "株高"]];
+/** 例：「籽粒產量 1、收穫含水量 -0.5；散粉期不比全體中位數晚超過 2 天」 */
+export const selectionText = (w: Weights) =>
+  `${W_LABEL.filter(([k]) => w[k] !== 0).map(([k, l]) => `${l} ${w[k]}`).join("、") || "全部為 0"}；散粉期不比全體中位數晚超過 ${w.dtaMax} 天`;
+/** 網址參數（只放與預設不同時才需要） */
+export const weightQuery = (w: Weights): Record<string, string> =>
+  Object.fromEntries((Object.entries(WEIGHT_KEYS) as [keyof Weights, string][]).map(([k, q]) => [q, String(w[k])]));
+
 export const isDefaultWeights = (w: Weights) =>
   (Object.keys(DEFAULT_WEIGHTS) as (keyof Weights)[]).every((k) => w[k] === DEFAULT_WEIGHTS[k]);
 
