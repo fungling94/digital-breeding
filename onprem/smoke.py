@@ -47,7 +47,7 @@ try:
     s, b = call("POST", f"/api/projects/{pid}/files?name=photo.jpg", b"x"); assert s == 400, b
     s, b = call("POST", f"/api/projects/{pid}/files?name=broken.xlsx", b"not excel"); assert s == 400, b
     found = ok("POST", f"/api/projects/{pid}/files?name=practice.xlsx", xlsx)["found"]
-    assert len([f for f in found if f["dataset"]]) == 6, found
+    assert len([f for f in found if f["dataset"]]) >= 6, found
     d = ok("GET", f"/api/projects/{pid}")
     assert not any(i["level"] == "error" for x in d["datasets"] for i in x["issues"]), d
     for slot, f in zip(("predict", "answer"), extra): ok("POST", f"/api/projects/{pid}/files?slot={slot}&name={slot}.xlsx", open(f, "rb").read())

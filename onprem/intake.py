@@ -95,6 +95,7 @@ def detect(name, hdr, rows):
     for ds in DATASETS:
         if ds == "genotype": continue
         cols, m = real_cols(ds), map_columns(ds, hdr)
+        if len(m) < 2: continue  # 只有 study_id 一欄相符不能算（土壤性質的必填欄只有它）
         s = len(m) / max(1, len(cols)) + all(c[0] in m for c in cols if c[1])
         if s > score: best, score = ds, s
     if score >= 1: return best

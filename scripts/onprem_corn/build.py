@@ -1,5 +1,5 @@
 # 產生 onprem/corn_g2f.zip 的一次性腳本（2026-12-24）。路徑為當時的暫存位置，重跑前請改成實際位置。
-# 步驟 2：標記品管同 src/s1b_vcf_ingest.py（30.9 萬個），再依物理位置等距抽稀；表型用 src/s2_qc.py 清理後的小區資料；座標取自各年 field metadata（TXH4_2019 查無座標，留空）。
+# 步驟 2：標記品管同 src/s1b_vcf_ingest.py（30.9 萬個），再依物理位置等距抽稀；表型用 src/s2_qc.py 清理後的小區資料；座標取自各年 field metadata；trials.csv 的座標之後改用「製作玉米訓練與預測 Excel 範本」校正過的值（TXH2_2018、TXH4_2019 等查不到者留空）。
 import numpy as np,pandas as pd,json,sqlite3,os,re
 D='/tmp/w/corn'
 P=[np.load(f'{D}/parts/{k}.npz') for k in range(6)]

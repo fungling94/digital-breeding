@@ -120,7 +120,7 @@ function dropZone(id, slot, title, note, busy) {
     await render(false);
     say([ok.length && `已讀入：${ok.map((x) => nameOf(x.dataset)).join("、")}。`, ...errs].filter(Boolean).join(" ") || "檔案裡沒有找到可用的資料。", errs.length || !ok.length);
     if (skip.length) $(`found-${slot}`)?.replaceChildren(h("div", { class: "card", style: "margin-top:12px" }, h("h3", {}, "以下內容無法辨識，已略過"),
-      h("p", { class: "small mut" }, "如果是說明頁，不用處理。如果是要分析的資料，請指定它是哪一種。"),
+      h("p", { class: "small mut" }, "說明頁或參考用的工作表不用處理。如果是要分析的資料，請指定它是哪一種。"),
       skip.map((x) => { const sel = h("select", {}, info.datasets.map((d) => h("option", { value: d.id }, d.name)));
         return h("div", { class: "row filters" }, h("code", {}, x.sheet ? `${x.file.name}〔${x.sheet}〕` : x.file.name), sel,
           btn("以這個類型讀入", async () => { await send(x.file, `&as=${sel.value}${x.sheet ? `&sheet=${encodeURIComponent(x.sheet)}` : ""}`); await render(false); say("已讀入。"); }, "btn g sm")); })));
@@ -192,7 +192,7 @@ async function results(id, rid) {
         res.crosses.slice(0, 15).map((c) => [c.parent1, c.parent2, num(c.mid_parent_index), num(c.genetic_distance), c.made_before ? "配過" : "新組合"])))),
     h("section", {}, h("h2", {}, "本次使用的資料"), h("div", { class: "card" },
       h("p", { style: "margin-top:0" }, `品系名錄 ${int(d.germplasm)} 筆；有基因型 ${int(d.genotyped)} 個，另由雙親推算 ${int(d.hybrids_inferred)} 個雜交種；標記 ${int(d.markers_in)} 個，品管後使用 ${int(d.markers_used)} 個（${d.chromosomes} 條染色體）；試驗 ${d.studies} 場、小區 ${int(d.plots)} 個。`),
-      table([["試驗"], ["性狀"], ["小區", 1], ["材料", 1], ["平均", 1], ["遺傳力 H²", 1]], res.environments.filter((e) => res.weights[e.trait] !== undefined).map((e) => [e.study_id, label(e.trait), int(e.n_plots), int(e.n_entries), num(e.mean), num(e.h2)])),
+      h("details", {}, h("summary", {}, "各試驗的資料量與遺傳力"), table([["試驗"], ["性狀"], ["小區", 1], ["材料", 1], ["平均", 1], ["遺傳力 H²", 1]], res.environments.filter((e) => res.weights[e.trait] !== undefined).map((e) => [e.study_id, label(e.trait), int(e.n_plots), int(e.n_entries), num(e.mean), num(e.h2)]))),
       h("p", { class: "small mut" }, `檔案：${[...new Set(Object.values(res.input_files))].join("、")}`))),
     h("details", { class: "terms" }, h("summary", {}, "名詞解釋"), h("dl", {}, info.terms.map((t) => [h("dt", {}, t.term), h("dd", {}, t.plain)]))),
   ];
@@ -206,15 +206,15 @@ function forecastView(id, p, f, main, label) {
     h("section", {}, h("h2", {}, "預測名單"),
       explain(`要預測的 ${int(f.n_target)} 個材料中，${int(f.n_predicted)} 個有基因型可以預測；其中 ${int(f.n_new)} 個在訓練資料裡從沒種過，其餘 ${int(f.n_predicted - f.n_new)} 個在訓練資料裡已有田間資料。預測值是跨環境的平均表現，不分地點。`),
       h("div", { class: "card" }, table([["名次", 1], ["品系"], ["母本"], ["父本"], ["訓練資料"], ["選拔指數", 1], ...main.map((t) => [`${label(t.id)} 預測（可靠度）`, 1])],
-        f.rows.map((r) => [r.rank, h("b", {}, r.germplasm_id), r.parent1, r.parent2, r.tested === "True" ? `${r.n_env} 個試驗` : h("span", { class: "tag auto" }, "未種過"), num(r.selection_index),
+        f.rows.slice(0, 20).map((r) => [r.rank, h("b", {}, r.germplasm_id), r.parent1, r.parent2, r.tested === "True" ? `${r.n_env} 個試驗` : h("span", { class: "tag auto" }, "未種過"), num(r.selection_index),
           ...main.map((t) => `${num(r[`${t.id}_pred`])}（${num(r[`${t.id}_rel`])}）`)])),
-        h("p", { class: "note" }, `顯示前 ${f.rows.length} 名。完整名單在 Excel 結果的「預測名單」工作表。`))),
+        h("p", { class: "note" }, `顯示前 ${Math.min(20, f.rows.length)} 名。完整名單在 Excel 結果的「預測名單」工作表。`))),
     h("section", {}, h("h2", {}, "對答案（選填）"), explain("實際種完之後，把實測值放進來，就能看當初的預測準不準。實測值只用來比對，不會改變預測結果。"),
       dropZone(id, "answer", "把實測值 Excel 拖到這裡，或", "需要「小區觀測」工作表：study_id、germplasm_id 與性狀欄。", false),
       bad.length > 0 && h("p", { class: "bad" }, bad.map((i) => i.msg).join(" ")),
       f.score && h("div", { class: "card", style: "margin-top:14px" }, table([["性狀"], ["材料"], ["材料數", 1], ["試驗數", 1], ["預測準確度 r", 1], ["預測前 20% 比平均", 1]],
         f.score.filter((s) => s.n && (s.group === "all" || s.n < f.score.find((x) => x.trait === s.trait && x.group === "all").n)).map((s) => [s.group === "all" ? h("b", {}, label(s.trait)) : "", G[s.group], int(s.n), int(s.n_study), num(s.r), s.gain === null ? "—" : `${s.gain > 0 ? "+" : ""}${num(s.gain)}`])),
-        h("p", { class: "note" }, "r：在同一試驗、同一測交種（父本）內，預測值與實測值的相關係數，再依材料數平均。「預測前 20% 比平均」：每個試驗裡，預測最好的前 20% 材料的實測平均，減去該試驗所有材料的平均；權重為負的性狀，負值代表選對方向。材料太少時顯示「—」。"))),
+        h("p", { class: "note" }, "r：在同一試驗、同一測交種（父本）內，預測值與實測值的相關係數，再依材料數平均。「預測前 20% 比平均」：每個試驗裡，預測最好的前 20% 材料的實測平均，減去該試驗所有材料的平均（包含測交種之間的差異）；權重為負的性狀，負值代表選對方向。材料太少時顯示「—」。"))),
   ];
 }
 
