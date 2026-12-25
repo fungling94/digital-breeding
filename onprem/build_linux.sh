@@ -19,6 +19,7 @@ cp ../web/app/globals.css "$app/app/static/style.css"
 cp ../src/project_analyze.py ../src/bayes.py ../src/lib.py "$app/app/src/"
 "$py" -X utf8 make_samples.py samples
 cp samples/corn_*.xlsx samples/template.xlsx "$app/app/samples/"
+cp samples/icon.ico "$app/app/"
 cp start_linux.sh "$app/start.sh"; chmod +x "$app/start.sh"
 "$py" -X utf8 -c "import scipy.stats, scipy.sparse.linalg, scipy.optimize, pandas, numba, matplotlib.pyplot, python_calamine, openpyxl"
 
