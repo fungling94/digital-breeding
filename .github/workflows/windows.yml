@@ -1,0 +1,79 @@
+# 地端版：在 Windows 上做出安裝檔 → 靜默安裝 → 封鎖對外網路 → 實際跑完番茄與玉米分析
+name: Windows 地端版
+
+on:
+  push:
+    paths: [onprem/**, src/project_analyze.py, src/bayes.py, src/lib.py, web/lib/templates.ts, web/lib/glossary.ts, .github/workflows/windows.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+
+      - name: 欄位規格與網頁版一致
+        run: node onprem/make_spec.mjs --check
+
+      - name: 製作安裝檔
+        run: ./onprem/build.ps1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DigitalBreeding-Setup
+          path: onprem/dist/DigitalBreeding-Setup-*.exe
+          compression-level: 0
+
+      - name: 安裝，並封鎖程式的對外網路
+        run: |
+          $setup = (Get-ChildItem onprem/dist/DigitalBreeding-Setup-*.exe).FullName
+          $p = Start-Process $setup "/VERYSILENT /SUPPRESSMSGBOXES /LOG=$env:RUNNER_TEMP\setup.log" -Wait -PassThru
+          if ($p.ExitCode) { Get-Content "$env:RUNNER_TEMP\setup.log" -Tail 50; throw "安裝失敗 $($p.ExitCode)" }
+          $app = "$env:LOCALAPPDATA\Programs\DigitalBreeding"
+          "APP=$app" >> $env:GITHUB_ENV
+          foreach ($e in "python", "pythonw") { New-NetFirewallRule -DisplayName "block $e" -Direction Outbound -Program "$app\python\$e.exe" -Action Block | Out-Null }
+          & "$app\python\python.exe" -X utf8 -c "import urllib.request as u`ntry: u.urlopen('https://www.python.org', timeout=10)`nexcept OSError as e: print('對外連線已封鎖：', e)`nelse: raise SystemExit('對外連線沒有被封鎖')"
+
+      - name: 從桌面捷徑啟動，再結束
+        run: |
+          Start-Process ([Environment]::GetFolderPath("Desktop") + "\數位育種地端版.lnk")
+          $f = "$env:LOCALAPPDATA\DigitalBreeding\instance.json"
+          foreach ($i in 1..60) { if (Test-Path $f) { break }; Start-Sleep 1 }
+          $j = Get-Content $f | ConvertFrom-Json
+          Start-Sleep 2
+          Invoke-RestMethod "http://127.0.0.1:$($j.port)/api/ping?t=$($j.token)"
+          & "$env:APP\python\python.exe" -X utf8 "$env:APP\app\app.py" --quit
+          Start-Sleep 3
+          if (Get-Process pythonw -ErrorAction Ignore) { throw "程式沒有結束" }
+
+      - name: 番茄（小型資料）
+        run: python -X utf8 onprem/smoke.py "$env:APP\python\python.exe" "$env:APP\app\app.py" onprem/samples/tomato.xlsx 190 results/tomato
+
+      - name: 玉米示範資料
+        run: python -X utf8 onprem/smoke.py "$env:APP\python\python.exe" "$env:APP\app\app.py" "$env:APP\app\samples\corn_train.xlsx" 3412 results/corn "$env:APP\app\samples\corn_predict.xlsx" "$env:APP\app\samples\corn_answer.xlsx"
+
+      - name: 解除安裝
+        run: |
+          Start-Process "$env:APP\unins000.exe" "/VERYSILENT" -Wait; Start-Sleep 5
+          if (Test-Path "$env:APP\app\app.py") { throw "沒有移除乾淨" }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: results

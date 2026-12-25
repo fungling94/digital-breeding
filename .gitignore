@@ -239,3 +239,7 @@ explainer/*.pdf
 
 # web/（Next.js）的 lib/ 是程式碼，不是 Python 打包產物
 !web/lib/
+
+# 地端版建置產物
+onprem/samples/
+onprem/dist/
