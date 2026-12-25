@@ -3,7 +3,7 @@ name: Windows 地端版
 
 on:
   push:
-    paths: [onprem/**, src/project_analyze.py, src/bayes.py, src/lib.py, web/lib/templates.ts, web/lib/glossary.ts, .github/workflows/windows.yml]
+    paths: [onprem/**, src/project_analyze.py, src/bayes.py, src/lib.py, src/locations.py, web/lib/templates.ts, web/lib/glossary.ts, .github/workflows/windows.yml]
   workflow_dispatch:
 
 permissions:

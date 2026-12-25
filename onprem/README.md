@@ -12,6 +12,7 @@
 | `app.py` | 本機網頁伺服器（只開放 127.0.0.1，需啟動時產生的通行碼）、專案管理、執行分析 |
 | `intake.py` | 讀取與檢核 Excel／CSV／VCF；規則同 `web/components/Validator.tsx` |
 | `forecast.py` | 訓練與預測分開放檔時的合併、預測名單、用事後實測值對答案 |
+| `../src/locations.py` | 各地區排名：整體預測加上當地長年偏差，並以「藏一整年」檢查是否比整體預測準（`project.json` 的 `by_location` 開啟；雲端版未啟用）。沒種過試驗但有每日氣象的地點，用氣象相近的試驗推估；種過的地點與土壤資料不使用，因為 2021 年實測沒有變準 |
 | `spec.json` | 欄位規格，由 `node onprem/make_spec.mjs` 從 `web/lib/templates.ts` 產生 |
 | `static/` | 畫面；樣式沿用 `web/app/globals.css` |
 | `corn_g2f.zip` | 玉米 G2F 示範資料（標記精簡為 4,464 個），由 `scripts/onprem_corn` 產生 |

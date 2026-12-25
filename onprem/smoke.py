@@ -69,7 +69,13 @@ try:
         f = r["predict"]; print(json.dumps({k: v for k, v in f.items() if k != "rows"}, ensure_ascii=False))
         assert f["n_predicted"] and len(f["rows"]) == 50 and all(x["r"] > 0.2 for x in f["score"] if x["group"] == "all"), f["score"]
         step("預測名單與對答案")
-    for f in ["results.xlsx", "ranking.csv", "crosses.csv", "gwas_regions.csv", "blue.csv", "manhattan.png", *(["predict.csv"] if extra else [])]:
+        L = r["by_location"]["locations"]; tested = [x["traits"]["YLD_t_ha"] for x in L if x["traits"]["YLD_t_ha"].get("answer")]
+        assert len(L) >= 20 and len(tested) >= 10 and all(len(x["top"]) == 20 and x["top"][0]["local_rank"] == 1 for x in L), L
+        mean = lambda k: sum(c["answer"][k] for c in tested) / len(tested)
+        print(f"各地區：{len(L)} 個地點；2021 實測 r 整體 {mean('r_overall'):.3f}、當地 {mean('r_local'):.3f}")
+        assert mean("r_local") > 0.2
+        step("各地區排名與對答案")
+    for f in ["results.xlsx", "ranking.csv", "crosses.csv", "gwas_regions.csv", "blue.csv", "manhattan.png", "by_location.csv", *(["predict.csv"] if extra else [])]:
         s, b = call("GET", f"/api/projects/{pid}/runs/{rid}/{f}"); assert s == 200 and len(b) > 200, f
         if f == "results.xlsx": assert zipfile.ZipFile(io.BytesIO(b)).testzip() is None
         os.makedirs(save, exist_ok=True); open(f"{save}/{f}", "wb").write(b)

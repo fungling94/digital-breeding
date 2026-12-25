@@ -2,7 +2,7 @@
 
 預測用檔案裡的實測性狀值一律不使用；訓練只看「訓練資料」的小區觀測。
 """
-import csv, gzip, json, os, shutil
+import csv, gzip, json, os, re
 import numpy as np, pandas as pd
 import intake
 
@@ -28,6 +28,11 @@ def merge(train, predict, out):
     if "germplasm" in have:
         df = pd.concat([table(train, "germplasm"), table(predict, "germplasm")]).drop_duplicates("germplasm_id").fillna("")
         intake.save_table("germplasm", "品系名錄（訓練＋預測）", list(df.columns), df.values.tolist(), out)
+    # 預測檔的試驗場次與每日氣象：只用來推估沒種過試驗的地點
+    if {"trials", "weather"} <= set(have) and os.path.exists(f"{train}/weather.gz"):
+        for ds, key in (("trials", ["study_id"]), ("weather", ["study_id", "date"])):
+            df = pd.concat([table(train, ds), table(predict, ds)]).drop_duplicates(key).fillna("")
+            intake.save_table(ds, f"{intake.label(ds)}（訓練＋預測）", list(df.columns), df.values.tolist(), out)
     if "genotype" in have:
         with gzip.open(f"{train}/genotype.gz", "rt", encoding="utf-8", newline="") as f, \
              gzip.open(f"{predict}/genotype.gz", "rt", encoding="utf-8", newline="") as g, \
@@ -82,3 +87,36 @@ def evaluate(out, answer, weights):
             rows.append({"trait": t, "group": group, "n": int(g.germplasm_id.nunique()), "n_study": int(g.study_id.nunique()), "r": avg(r), "gain": avg(gain),
                          "mean": float(g.y.mean()) if len(g) else None})
     return rows
+
+
+def study_location(study, *folders):
+    """試驗代號 → 地點：先查試驗場次表；都沒有時，去掉代號結尾的年份（DEH1_2021 → DEH1）"""
+    known = {}
+    for d in folders:
+        if "trials" in intake.metas(d):
+            t = table(d, "trials")
+            known.update({s: l for s, l in zip(t.study_id, t.location) if l})
+    return {s: known.get(s) or re.sub(r"[_\-\s]*(19|20)\d\d$", "", s) for s in study}
+
+
+def by_location(out, weights, answer=None, folders=()):
+    """各地區排名的畫面資料：每個地點的資料量、檢查結果、前 20 名；有事後實測值時，加上當地預測與整體預測各自的 r"""
+    import locations  # 在 src/，由 app.py 設定路徑
+    saved = json.load(open(f"{out}/locations.json", encoding="utf-8")); info = saved["locations"]
+    main = max(weights, key=lambda t: abs(weights[t]))
+    d = pd.read_csv(f"{out}/by_location.csv", encoding="utf-8-sig", dtype={"location": str, "germplasm_id": str, "parent1": str, "parent2": str}, keep_default_na=False)
+    if answer:
+        base = pd.read_csv(f"{out}/ranking.csv", encoding="utf-8-sig", dtype={"germplasm_id": str}).set_index("germplasm_id")
+        obs = table(answer, "plots"); obs["location"] = obs.study_id.map(study_location(obs.study_id.unique(), *folders))
+        for x in info:
+            here = d[d.location == x["location"]].set_index("germplasm_id")
+            for t in x["traits"]:
+                if t not in obs: continue
+                o = obs[obs.location == x["location"]]
+                o = o.assign(y=pd.to_numeric(o[t], errors="coerce")).dropna(subset="y")
+                o = o[o.germplasm_id.isin(here.index)].groupby(["study_id", "germplasm_id"], as_index=False).y.mean()
+                r = [locations.scores(k.y.values, base[f"{t}_pred"].loc[k.germplasm_id].values, here[f"{t}_local"].loc[k.germplasm_id].values,
+                                      here.parent2.loc[k.germplasm_id].values) for _, k in o.groupby("study_id") if len(k) >= locations.MIN_ENTRIES]
+                x["traits"][t]["answer"] = locations.average(r) if r else None
+    top = {l: json.loads(k.head(20).to_json(orient="records")) for l, k in d.groupby("location")}
+    return {"main": main, "weather_check": saved.get("weather_check", {}).get(main), "n_materials": int(d.germplasm_id.nunique()), "locations": [{**x, "top": top[x["location"]]} for x in info]}
