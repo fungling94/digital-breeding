@@ -32,7 +32,7 @@ foreach ($dll in "msvcp140.dll", "vcomp140.dll") {
 $py = "dist\app\python\python.exe"
 Copy-Item app.py, intake.py, forecast.py, spec.json, static dist\app\app -Recurse
 Copy-Item ..\web\app\globals.css dist\app\app\static\style.css
-Copy-Item ..\src\project_analyze.py, ..\src\bayes.py, ..\src\lib.py dist\app\app\src
+Copy-Item ..\src\project_analyze.py, ..\src\bayes.py, ..\src\lib.py, ..\src\locations.py dist\app\app\src
 & $py -X utf8 make_samples.py samples
 Copy-Item samples\corn_*.xlsx, samples\template.xlsx dist\app\app\samples
 Copy-Item samples\icon.ico dist\app\app

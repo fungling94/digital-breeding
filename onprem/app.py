@@ -19,13 +19,14 @@ import forecast, intake
 ROOT = os.path.dirname(HERE)
 first = lambda *ps: next((p for p in ps if os.path.exists(p)), ps[0])
 ANALYZE = first(f"{HERE}/src/project_analyze.py", f"{ROOT}/src/project_analyze.py")  # 前者：安裝後；後者：開發時
+sys.path.append(os.path.dirname(ANALYZE))  # 對答案時使用 src/locations.py
 STATIC = {"/": (f"{HERE}/static/index.html", "text/html"), "/app.js": (f"{HERE}/static/app.js", "text/javascript"),
           "/style.css": (first(f"{HERE}/static/style.css", f"{ROOT}/web/app/globals.css"), "text/css"),
           "/icon.ico": (first(f"{HERE}/icon.ico", f"{HERE}/samples/icon.ico"), "image/x-icon")}
 SAMPLES = {**{k: (n, f"{HERE}/samples/{k}.xlsx") for k, n in [("corn_train", "玉米訓練資料2018-2020.xlsx"), ("corn_predict", "玉米預測名單2021.xlsx"),
                                                                ("corn_answer", "玉米實測值2021.xlsx")]},
            "template": ("空白範本.xlsx", f"{HERE}/samples/template.xlsx")}
-RESULTS = {"results.xlsx": "分析結果.xlsx", "predict.csv": "預測名單.csv", "ranking.csv": "完整排名.csv", "crosses.csv": "雜交組合.csv", "gwas_regions.csv": "GWAS區段.csv",
+RESULTS = {"results.xlsx": "分析結果.xlsx", "predict.csv": "預測名單.csv", "ranking.csv": "完整排名.csv", "by_location.csv": "各地區排名.csv", "crosses.csv": "雜交組合.csv", "gwas_regions.csv": "GWAS區段.csv",
            "blue.csv": "平均表現BLUE.csv", "manhattan.png": "曼哈頓圖.png"}
 PORTS = range(8765, 8785)
 KEEP_RUNS = 5
@@ -133,13 +134,18 @@ class Store:
                 "datasets": [{"id": k, "file": v["file_name"], "issues": checks.get(k, [])} for k, v in have.items()]}
 
     def forecast(self, pid, out):
-        """預測名單前 50 名；使用者放了實測值就一併對答案"""
-        if not os.path.exists(f"{out}/predict.json"): return {}
-        with open(f"{out}/predict.csv", encoding="utf-8-sig", newline="") as f: rows = [r for _, r in zip(range(50), csv.DictReader(f))]
+        """各地區排名、預測名單前 50 名；使用者放了實測值就一併對答案"""
+        if not os.path.exists(f"{out}/result.json"): return {}
+        res = {}
         ans, ok = f"{self.dir(pid)}/answer", self.detail(pid)["answer"]
         ok = ok and not any(i["level"] == "error" for i in ok[0]["issues"])
-        return {"predict": {**read_json(f"{out}/predict.json"), "rows": rows,
-                            "score": forecast.evaluate(out, ans, read_json(f"{out}/project.json")["target"]["weights"]) if ok else None}}
+        weights = read_json(f"{out}/project.json")["target"]["weights"]
+        if os.path.exists(f"{out}/locations.json"):
+            res["by_location"] = forecast.by_location(out, weights, ans if ok else None, [f"{self.dir(pid)}/{k}" for k in ("data", "predict")])
+        if not os.path.exists(f"{out}/predict.json"): return res
+        with open(f"{out}/predict.csv", encoding="utf-8-sig", newline="") as f: rows = [r for _, r in zip(range(50), csv.DictReader(f))]
+        return {**res, "predict": {**read_json(f"{out}/predict.json"), "rows": rows,
+                            "score": forecast.evaluate(out, ans, weights) if ok else None}}
 
     def busy(self, pid=None):
         return bool(self.proc) and (pid is None or self.proc[0] == pid)
@@ -195,7 +201,7 @@ class Store:
                 write_json(f"{out}/targets.json", forecast.targets(f"{d}/predict"))
             ds = {k: {**v, "path": f"{out}/data/{k}.gz"} for k, v in intake.metas(f"{out}/data").items()}
             write_json(f"{out}/project.json", {"project_id": pid, "name": info["name"], "crop": info["crop"],
-                                               "target": {"weights": info["weights"]}, "datasets": ds})
+                                               "target": {"weights": info["weights"]}, "datasets": ds, "by_location": True})
             write_json(f"{out}/status.json", {"status": "running", "started": now()})
             env = {**os.environ, "MPLCONFIGDIR": f"{self.data}/cache"}
             exe = re.sub(r"pythonw\.exe$", "python.exe", sys.executable, flags=re.I)
@@ -257,23 +263,36 @@ class Store:
         except FileNotFoundError: return ""
 
 
+def location_csv(out):
+    """各地點的資料量與「藏一年」檢查結果，寫成表格"""
+    text = {"checked": "藏一年時當地較準", "not_better": "藏一年時沒有較準", "unchecked": "只有一年資料，無法檢查"}
+    keys = ["n_entries", "n_check", "r_overall", "r_local", "rt_overall", "rt_local"]
+    with open(f"{out}/location_check.csv", "w", encoding="utf-8-sig", newline="") as f:
+        w = csv.writer(f); w.writerow(["location", "trait", "check", "years", *keys])
+        for x in read_json(f"{out}/locations.json")["locations"]:
+            for t, c in x["traits"].items():
+                w.writerow([x["location"], t, text[c["status"]], "、".join(c["years"]), *("" if c[k] is None else round(c[k], 4) for k in keys)])
+
+
 def export_excel(out):
     """把各個結果表合成一個 Excel 檔"""
     from openpyxl import Workbook
     from openpyxl.cell import WriteOnlyCell
     from openpyxl.styles import Font
+    from openpyxl.utils import get_column_letter
     wb = Workbook(write_only=True)
-    for sheet, f in [("預測名單", "predict.csv"), ("候選材料排名", "ranking.csv"), ("建議雜交組合", "crosses.csv"), ("GWAS 區段", "gwas_regions.csv"), ("平均表現 BLUE", "blue.csv")]:
+    if os.path.exists(f"{out}/locations.json"): location_csv(out)
+    for sheet, f in [("預測名單", "predict.csv"), ("各地區排名", "by_location.csv"), ("各地區準確度", "location_check.csv"), ("候選材料排名", "ranking.csv"), ("建議雜交組合", "crosses.csv"), ("GWAS 區段", "gwas_regions.csv"), ("平均表現 BLUE", "blue.csv")]:
         if not os.path.exists(f"{out}/{f}"): continue
-        ws = wb.create_sheet(sheet); ws.freeze_panes = "A2"
+        ws = wb.create_sheet(sheet); ws.freeze_panes = "A2"; n = 0
         with open(f"{out}/{f}", encoding="utf-8-sig", newline="") as fh:
             rd = csv.reader(fh); hdr = next(rd)
-            text = {i for i, h in enumerate(hdr) if h in ("germplasm_id", "type", "parent1", "parent2", "trait", "marker", "chrom", "level", "tested")}
+            text = {i for i, h in enumerate(hdr) if h in ("germplasm_id", "type", "parent1", "parent2", "trait", "marker", "chrom", "level", "tested", "location", "years", "check")}
             head = [WriteOnlyCell(ws, h) for h in hdr]
             for c in head: c.font = Font(bold=True)
             ws.append(head)
             for r in rd:
-                cells = []
+                cells = []; n += 1
                 for i, v in enumerate(r):
                     if i not in text:
                         try: v = float(v) if v else None
@@ -282,6 +301,7 @@ def export_excel(out):
                     if isinstance(v, str): c.data_type = "s"  # 代號以 = 開頭時不當成公式
                     cells.append(c)
                 ws.append(cells)
+            if f == "by_location.csv": ws.auto_filter.ref = f"A1:{get_column_letter(len(hdr))}{n + 1}"  # 方便只看一個地點
     wb.save(f"{out}/results.xlsx")
 
 

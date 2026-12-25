@@ -163,6 +163,7 @@ async function results(id, rid) {
     h("div", { class: "head" }, h("div", {}, h("h1", {}, "分析結果"), h("p", {}, `${p.name}，${when(run.started)} 開始的分析`)), dl(file("results.xlsx"), "下載 Excel 結果", "btn")),
     res.warnings.length > 0 && h("div", { class: "card" }, h("h3", {}, "請留意"), h("ul", { style: "margin:0;padding-left:20px" }, res.warnings.map((w) => h("li", {}, w)))),
     run.predict && forecastView(id, p, run.predict, main, label),
+    run.by_location && locationView(run.by_location, main, label),
     h("section", {}, h("h2", {}, run.predict ? "全部材料排名（訓練＋預測）" : "候選材料排名"),
       explain(`依您設定的選拔目標排序（${main.map((t) => `${t.name} ${res.weights[t.id]}`).join("、")}）。「未種過」代表只靠基因型預測，還沒有田間資料；可靠度越接近 1 越可信。建議挑前幾名進入下一輪田間試驗驗證。`),
       h("div", { class: "card" }, table([["排名", 1], ["品系"], ["類型"], ["田間資料"], ["選拔指數", 1], ...main.map((t) => [`${label(t.id)} 預測（可靠度）`, 1])],
@@ -198,13 +199,43 @@ async function results(id, rid) {
   ];
 }
 
+/** 各地區排名：選一個地點看當地前 20 名；下方列出每個地點的資料量與準確度檢查 */
+function locationView(f, main, label) {
+  const t = f.main, name = label(t), answered = f.locations.some((x) => x.traits[t].answer);
+  const TAG = { checked: ["ok", "藏一年時當地較準"], not_better: ["bad", "藏一年時沒有較準"], unchecked: ["mut", "只有一年資料，無法檢查"] };
+  const tag = (x) => { const [c, s] = TAG[x.traits[t].status]; return h("span", { class: c }, s); };
+  const sel = h("select", { onchange: () => show() }, f.locations.map((x, i) => h("option", { value: i }, x.location)));
+  const box = h("div", {});
+  const show = () => {
+    const x = f.locations[Number(sel.value)], c = x.traits[t];
+    box.replaceChildren(h("p", { class: "small" }, `種過 ${c.years.join("、")} 年，${int(c.n_entries)} 個材料。`, tag(x), c.status === "checked" ? "。" : "，請以整體名次為主，當地名次僅供參考。"),
+      table([["當地名次", 1], ["品系"], ["母本"], ["父本"], ["整體名次", 1], ["在當地種過", 1], ["當地選拔指數", 1], ...main.map((m) => [`${label(m.id)} 當地預測`, 1])],
+        x.top.map((r) => [r.local_rank, h("b", {}, r.germplasm_id), r.parent1, r.parent2, r.overall_rank, r.n_local_trials ? `${r.n_local_trials} 場` : h("span", { class: "tag auto" }, "未種過"),
+          num(r.local_index), ...main.map((m) => num(r[`${m.id}_local`]))])));
+  };
+  show();
+  const mean = (get) => { const v = f.locations.map((x) => get(x.traits[t])).filter((c) => c && c.r_local !== null && c.r_overall !== null && c.n_check > 0);
+    return v.length && { n: v.length, up: v.filter((c) => c.r_local > c.r_overall).length, ...Object.fromEntries(["r_overall", "r_local", "rt_overall", "rt_local"].map((k) => { const w = v.filter((c) => c[k] !== null); return [k, w.length ? w.reduce((a, c) => a + c[k], 0) / w.length : null]; })) }; };
+  const line = (title, m) => m && h("li", {}, `${title}：${m.n} 個地點平均，整體預測 r ${num(m.r_overall)}，當地預測 r ${num(m.r_local)}；${m.up} 個地點是當地預測較準。`,
+    m.rt_local !== null && `只比較同一父本的材料時，整體 ${num(m.rt_overall)}、當地 ${num(m.rt_local)}。`);
+  return h("section", {}, h("h2", {}, "各地區排名"),
+    explain("每個種過試驗的地點各有一份名次。當地預測以整體預測為底，再用當地各年的田間資料修正，並向基因型相近的材料借用資訊；當地資料越少，名次越接近整體名次。這裡沒有使用氣象或土壤資料，所以不能預測沒種過試驗的地點。"),
+    h("div", { class: "card" }, h("div", { class: "row filters" }, h("label", {}, "地點 ", sel)), box,
+      h("p", { class: "note" }, `每個地點都排名 ${int(f.n_materials)} 個材料，這裡顯示前 20 名；完整名單在 Excel 結果的「各地區排名」工作表，可用篩選選地點。當地預測的數值以當地過去試驗的平均水準為準，不代表某一年的實際產量。`)),
+    h("h3", { style: "margin-top:20px" }, `當地預測有比較準嗎？${name}`),
+    h("div", { class: "card" }, h("ul", { style: "margin:0 0 12px;padding-left:20px" }, line("藏一年檢查", mean((c) => c)), answered && line("事後實測值", mean((c) => c.answer))),
+      table([["地點"], ["種過的年份"], ["材料數", 1], ["藏一年：整體 r", 1], ["藏一年：當地 r", 1], ["檢查結果"], ...(answered ? [["實測：整體 r", 1], ["實測：當地 r", 1]] : [])],
+        f.locations.map((x) => { const c = x.traits[t]; return [h("b", {}, x.location), c.years.join("、"), int(c.n_entries), num(c.r_overall), num(c.r_local), tag(x), ...(answered ? [num(c.answer?.r_overall), num(c.answer?.r_local)] : [])]; })),
+      h("p", { class: "note" }, "藏一年檢查：輪流藏起一整年的資料，用其他年份預測那一年，再和實測值比對。r 是同一場試驗內所有材料的預測值與實測值的相關係數，包含不同父本之間的差異。每個地點通常只有 1 到 3 年可以檢查，單一地點的結果會受當年天候影響，請當作參考。")));
+}
+
 /** 預測名單，以及放入事後實測值後的比對 */
 function forecastView(id, p, f, main, label) {
   const G = { all: "全部", new: "訓練時沒種過", known: "訓練時已種過" }, ans = p.answer[0];
   const bad = ans?.issues.filter((i) => i.level === "error") ?? [];
   return [
     h("section", {}, h("h2", {}, "預測名單"),
-      explain(`要預測的 ${int(f.n_target)} 個材料中，${int(f.n_predicted)} 個有基因型可以預測；其中 ${int(f.n_new)} 個在訓練資料裡從沒種過，其餘 ${int(f.n_predicted - f.n_new)} 個在訓練資料裡已有田間資料。預測值是跨環境的平均表現，不分地點。`),
+      explain(`要預測的 ${int(f.n_target)} 個材料中，${int(f.n_predicted)} 個有基因型可以預測；其中 ${int(f.n_new)} 個在訓練資料裡從沒種過，其餘 ${int(f.n_predicted - f.n_new)} 個在訓練資料裡已有田間資料。這裡的預測值是跨地點的平均表現；各地點的名次請看下面的「各地區排名」。`),
       h("div", { class: "card" }, table([["名次", 1], ["品系"], ["母本"], ["父本"], ["訓練資料"], ["選拔指數", 1], ...main.map((t) => [`${label(t.id)} 預測（可靠度）`, 1])],
         f.rows.slice(0, 20).map((r) => [r.rank, h("b", {}, r.germplasm_id), r.parent1, r.parent2, r.tested === "True" ? `${r.n_env} 個試驗` : h("span", { class: "tag auto" }, "未種過"), num(r.selection_index),
           ...main.map((t) => `${num(r[`${t.id}_pred`])}（${num(r[`${t.id}_rel`])}）`)])),

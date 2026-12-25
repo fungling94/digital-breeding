@@ -3,17 +3,16 @@
 輸入：project_fetch.py 產生的 project.json 與 data/*.gz（只有本專案的資料）
 流程：基因型品管 → 各試驗遺傳力 → 跨環境 BLUE → GWAS（LOCO 混合模型）→ GBLUP 與貝氏模型（BayesA／B／Cπ）交叉驗證比較 → 全部材料排名 → 建議雜交組合
 輸出：result.json（網頁顯示用）、ranking.csv、crosses.csv、gwas_regions.csv、blue.csv、manhattan.png
+      （project.json 有 by_location 時另有 by_location.csv、locations.json）
 用法：python3 project_analyze.py <輸出資料夾>
 """
 import csv, gzip, io, itertools, json, logging, os, re, sys, time
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np, pandas as pd
 from scipy import stats
-from scipy.sparse import csr_matrix, hstack
-from scipy.sparse.linalg import lsqr
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bayes
-from lib import EigenMM, gblup_predict
+from lib import EigenMM, env_blue, gblup_predict
 
 OUT = sys.argv[1]
 MIN_TRAIN, MIN_CV, MIN_GWAS = 20, 30, 50
@@ -199,13 +198,7 @@ for t in TR:
         envs.append({"study_id": e, "trait": t, "n_plots": int(len(de)), "n_entries": int(de.germplasm_id.nunique()),
                      "mean": float(de[t].mean()), "h2": env_h2(de), "n_extreme": odd})
     em = d.groupby(["study_id", "germplasm_id"])[t].mean().reset_index()
-    gi, gc = pd.factorize(em.germplasm_id); ei, ec = pd.factorize(em.study_id)
-    k = np.arange(len(em)); one = np.ones(len(em))
-    A = hstack([csr_matrix((one, (k, gi)), shape=(len(em), len(gc))),
-                csr_matrix((one, (k, ei)), shape=(len(em), len(ec)))[:, 1:]]).tocsr()
-    sol = lsqr(A, em[t].values, atol=1e-10, btol=1e-10, iter_lim=20000)[0]
-    blue[t] = pd.Series(sol[:len(gc)] + np.r_[0.0, sol[len(gc):]].mean(), index=gc)
-    blue[t + "_nenv"] = em.groupby("germplasm_id").size().reindex(gc)
+    blue[t], blue[t + "_nenv"] = env_blue(em, t)
 nx = sum(e["n_extreme"] for e in envs)
 if nx: note(f"{nx} 筆觀測值與同試驗中位數差距極大（穩健 z > 6）。系統沒有刪除，請確認是否為輸入錯誤")
 blue = pd.DataFrame(blue)
@@ -380,6 +373,12 @@ rank.insert(0, "rank", np.arange(1, len(rank) + 1))
 rank.round(4).to_csv(f"{OUT}/ranking.csv", encoding="utf-8-sig")
 pd.DataFrame(regions_all, columns=["trait", "marker", "chrom", "pos", "start", "end", "n_snps", "p", "q", "effect", "maf", "level"]).to_csv(
     f"{OUT}/gwas_regions.csv", index=False, encoding="utf-8-sig")
+
+# ---------- 各地區排名（地端版） ----------
+if pj.get("by_location"):
+    import locations
+    both = 3 <= is_h.sum() <= n - 3
+    locations.run(OUT, plots, trials, ids, info, G, np.column_stack([np.ones(n), is_h]) if both else np.ones((n, 1)), rank, used, note)
 
 # ---------- 建議雜交組合：前 20 名非雜交種兩兩組合，以雙親平均（加性）預測 ----------
 par = rank[rank.type != "hybrid"].head(20)

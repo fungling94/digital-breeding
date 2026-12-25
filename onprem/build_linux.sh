@@ -16,7 +16,7 @@ py="$app/python/bin/python3"
 # 3. 程式與示範資料
 cp -r app.py intake.py forecast.py spec.json static "$app/app/"
 cp ../web/app/globals.css "$app/app/static/style.css"
-cp ../src/project_analyze.py ../src/bayes.py ../src/lib.py "$app/app/src/"
+cp ../src/project_analyze.py ../src/bayes.py ../src/lib.py ../src/locations.py "$app/app/src/"
 "$py" -X utf8 make_samples.py samples
 cp samples/corn_*.xlsx samples/template.xlsx "$app/app/samples/"
 cp samples/icon.ico "$app/app/"
