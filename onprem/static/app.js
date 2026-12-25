@@ -89,7 +89,7 @@ async function project(id) {
       btn("刪除專案", async (e) => { const b = e.currentTarget; if (b.dataset.sure) { await api("DELETE", `projects/${id}`); return go("#/"); } b.dataset.sure = 1; b.textContent = "確定刪除？資料與結果無法復原"; }, "btn g sm", { disabled: busy })),
     h("section", {}, h("h2", {}, "1. 放入訓練資料"), explain("已經種過、有田間實測值的資料。模型從這裡學習基因型與性狀的關係。"),
       drop("train", "把訓練用 Excel 拖到這裡，或", "可用 Excel（每張工作表放一種資料）、CSV 或 VCF。同一種資料再次放入會取代舊的。"),
-      h("div", { class: "card", style: "margin-top:14px" }, rows("train", shown), h("p", { class: "note" }, "不確定格式時，可以", h("a", { href: "/api/sample/template" }, "下載空白範本"), "照著填。氣象、土壤、表型體學等選填資料目前只存檔，不會用在分析裡。"))),
+      h("div", { class: "card", style: "margin-top:14px" }, rows("train", shown), h("p", { class: "note" }, "不確定格式時，可以", h("a", { href: "/api/sample/template" }, "下載空白範本"), "照著填。每日氣象只用來推估沒種過試驗的地點；土壤、表型體學等選填資料目前只存檔，不會用在分析裡。"))),
     h("section", {}, h("h2", {}, "2. 放入要預測的材料（選填）"), explain("想預測、但沒有拿來訓練的材料，例如明年打算種的名單，只需要品系名錄與基因型。不放的話，會排名訓練資料裡所有的材料。"),
       drop("predict", "把預測用 Excel 拖到這裡，或", "基因型必須和訓練資料使用同一組標記。檔案裡若有實測性狀值，系統不會使用。"),
       p.predict.length > 0 && h("div", { class: "card", style: "margin-top:14px" }, rows("predict", p.predict))),
@@ -202,13 +202,14 @@ async function results(id, rid) {
 /** 各地區排名：選一個地點看當地前 20 名；下方列出每個地點的資料量與準確度檢查 */
 function locationView(f, main, label) {
   const t = f.main, name = label(t), answered = f.locations.some((x) => x.traits[t].answer);
-  const TAG = { checked: ["ok", "藏一年時當地較準"], not_better: ["bad", "藏一年時沒有較準"], unchecked: ["mut", "只有一年資料，無法檢查"] };
+  const TAG = { checked: ["ok", "藏一年時當地較準"], not_better: ["bad", "藏一年時沒有較準"], unchecked: ["mut", "只有一年資料，無法檢查"], weather: ["mut", "沒種過，用氣象推估"] };
   const tag = (x) => { const [c, s] = TAG[x.traits[t].status]; return h("span", { class: c }, s); };
-  const sel = h("select", { onchange: () => show() }, f.locations.map((x, i) => h("option", { value: i }, x.location)));
+  const sel = h("select", { onchange: () => show() }, f.locations.map((x, i) => h("option", { value: i }, x.traits[t].status === "weather" ? `${x.location}（沒種過，用氣象推估）` : x.location)));
   const box = h("div", {});
   const show = () => {
     const x = f.locations[Number(sel.value)], c = x.traits[t];
-    box.replaceChildren(h("p", { class: "small" }, `種過 ${c.years.join("、")} 年，${int(c.n_entries)} 個材料。`, tag(x), c.status === "checked" ? "。" : "，請以整體名次為主，當地名次僅供參考。"),
+    box.replaceChildren(c.status === "weather" ? h("p", { class: "small" }, "這個地點沒有田間資料，名次是由每日氣象相近的試驗推估，請以整體名次為主，這份名次僅供參考。預測數值以所有地點的平均水準為準。")
+      : h("p", { class: "small" }, `種過 ${c.years.join("、")} 年，${int(c.n_entries)} 個材料。`, tag(x), c.status === "checked" ? "。" : "，請以整體名次為主，當地名次僅供參考。"),
       table([["當地名次", 1], ["品系"], ["母本"], ["父本"], ["整體名次", 1], ["在當地種過", 1], ["當地選拔指數", 1], ...main.map((m) => [`${label(m.id)} 當地預測`, 1])],
         x.top.map((r) => [r.local_rank, h("b", {}, r.germplasm_id), r.parent1, r.parent2, r.overall_rank, r.n_local_trials ? `${r.n_local_trials} 場` : h("span", { class: "tag auto" }, "未種過"),
           num(r.local_index), ...main.map((m) => num(r[`${m.id}_local`]))])));
@@ -219,13 +220,14 @@ function locationView(f, main, label) {
   const line = (title, m) => m && h("li", {}, `${title}：${m.n} 個地點平均，整體預測 r ${num(m.r_overall)}，當地預測 r ${num(m.r_local)}；${m.up} 個地點是當地預測較準。`,
     m.rt_local !== null && `只比較同一父本的材料時，整體 ${num(m.rt_overall)}、當地 ${num(m.rt_local)}。`);
   return h("section", {}, h("h2", {}, "各地區排名"),
-    explain("每個種過試驗的地點各有一份名次。當地預測以整體預測為底，再用當地各年的田間資料修正，並向基因型相近的材料借用資訊；當地資料越少，名次越接近整體名次。這裡沒有使用氣象或土壤資料，所以不能預測沒種過試驗的地點。"),
+    explain("每個種過試驗的地點各有一份名次。當地預測以整體預測為底，再用當地各年的田間資料修正，並向基因型相近的材料借用資訊；當地資料越少，名次越接近整體名次。沒種過試驗的地點，只要在預測檔放入「試驗場次」與「每日氣象」（尚未到的季節可放往年的氣象），就會用氣象相近的試驗推估。土壤資料只存檔，沒有用在排名。"),
     h("div", { class: "card" }, h("div", { class: "row filters" }, h("label", {}, "地點 ", sel)), box,
       h("p", { class: "note" }, `每個地點都排名 ${int(f.n_materials)} 個材料，這裡顯示前 20 名；完整名單在 Excel 結果的「各地區排名」工作表，可用篩選選地點。當地預測的數值以當地過去試驗的平均水準為準，不代表某一年的實際產量。`)),
     h("h3", { style: "margin-top:20px" }, `當地預測有比較準嗎？${name}`),
-    h("div", { class: "card" }, h("ul", { style: "margin:0 0 12px;padding-left:20px" }, line("藏一年檢查", mean((c) => c)), answered && line("事後實測值", mean((c) => c.answer))),
+    h("div", { class: "card" }, h("ul", { style: "margin:0 0 12px;padding-left:20px" }, line("藏一年檢查", mean((c) => c)), answered && line("事後實測值", mean((c) => c.answer)),
+      f.weather_check?.n_check > 0 && h("li", {}, `氣象推估的檢查（同時藏起整個地點與一年，共 ${f.weather_check.n_check} 場試驗）：整體預測 r ${num(f.weather_check.r_overall)}，氣象推估 r ${num(f.weather_check.r_local)}。`)),
       table([["地點"], ["種過的年份"], ["材料數", 1], ["藏一年：整體 r", 1], ["藏一年：當地 r", 1], ["檢查結果"], ...(answered ? [["實測：整體 r", 1], ["實測：當地 r", 1]] : [])],
-        f.locations.map((x) => { const c = x.traits[t]; return [h("b", {}, x.location), c.years.join("、"), int(c.n_entries), num(c.r_overall), num(c.r_local), tag(x), ...(answered ? [num(c.answer?.r_overall), num(c.answer?.r_local)] : [])]; })),
+        f.locations.map((x) => { const c = x.traits[t]; return [h("b", {}, x.location), c.years.join("、") || "—", int(c.n_entries), num(c.r_overall), num(c.r_local), tag(x), ...(answered ? [num(c.answer?.r_overall), num(c.answer?.r_local)] : [])]; })),
       h("p", { class: "note" }, "藏一年檢查：輪流藏起一整年的資料，用其他年份預測那一年，再和實測值比對。r 是同一場試驗內所有材料的預測值與實測值的相關係數，包含不同父本之間的差異。每個地點通常只有 1 到 3 年可以檢查，單一地點的結果會受當年天候影響，請當作參考。")));
 }
 

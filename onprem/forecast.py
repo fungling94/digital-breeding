@@ -28,6 +28,11 @@ def merge(train, predict, out):
     if "germplasm" in have:
         df = pd.concat([table(train, "germplasm"), table(predict, "germplasm")]).drop_duplicates("germplasm_id").fillna("")
         intake.save_table("germplasm", "品系名錄（訓練＋預測）", list(df.columns), df.values.tolist(), out)
+    # 預測檔的試驗場次與每日氣象：只用來推估沒種過試驗的地點
+    if {"trials", "weather"} <= set(have) and os.path.exists(f"{train}/weather.gz"):
+        for ds, key in (("trials", ["study_id"]), ("weather", ["study_id", "date"])):
+            df = pd.concat([table(train, ds), table(predict, ds)]).drop_duplicates(key).fillna("")
+            intake.save_table(ds, f"{intake.label(ds)}（訓練＋預測）", list(df.columns), df.values.tolist(), out)
     if "genotype" in have:
         with gzip.open(f"{train}/genotype.gz", "rt", encoding="utf-8", newline="") as f, \
              gzip.open(f"{predict}/genotype.gz", "rt", encoding="utf-8", newline="") as g, \
@@ -97,7 +102,7 @@ def study_location(study, *folders):
 def by_location(out, weights, answer=None, folders=()):
     """各地區排名的畫面資料：每個地點的資料量、檢查結果、前 20 名；有事後實測值時，加上當地預測與整體預測各自的 r"""
     import locations  # 在 src/，由 app.py 設定路徑
-    info = json.load(open(f"{out}/locations.json", encoding="utf-8"))["locations"]
+    saved = json.load(open(f"{out}/locations.json", encoding="utf-8")); info = saved["locations"]
     main = max(weights, key=lambda t: abs(weights[t]))
     d = pd.read_csv(f"{out}/by_location.csv", encoding="utf-8-sig", dtype={"location": str, "germplasm_id": str, "parent1": str, "parent2": str}, keep_default_na=False)
     if answer:
@@ -114,4 +119,4 @@ def by_location(out, weights, answer=None, folders=()):
                                       here.parent2.loc[k.germplasm_id].values) for _, k in o.groupby("study_id") if len(k) >= locations.MIN_ENTRIES]
                 x["traits"][t]["answer"] = locations.average(r) if r else None
     top = {l: json.loads(k.head(20).to_json(orient="records")) for l, k in d.groupby("location")}
-    return {"main": main, "n_materials": int(d.germplasm_id.nunique()), "locations": [{**x, "top": top[x["location"]]} for x in info]}
+    return {"main": main, "weather_check": saved.get("weather_check", {}).get(main), "n_materials": int(d.germplasm_id.nunique()), "locations": [{**x, "top": top[x["location"]]} for x in info]}

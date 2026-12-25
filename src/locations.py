@@ -5,7 +5,10 @@
   當地偏差  ：某材料在這個地點「長年」比整體預測好或差多少。用當地的田間資料估計，並經由基因型向親緣相近的材料借用資訊
 模型：r = 當年平均 + u（地點，σ²_u K）+ v（地點 × 年份，σ²_v K）+ e，r 是小區平均減去整體預測。
 v 把「只在某一年出現」的差異分出去，只有 u 會用在排名。σ²_u、σ²_v 由所有地點合併以 REML 估計，資料少的地點會自動往整體預測靠攏。
-沒有使用氣象或土壤，所以不能預測沒種過試驗的地點，也不能預測某一年的特殊天候。
+種過試驗的地點不使用氣象：G2F 玉米實測加入每日氣象或土壤後，2021 年各地的 r 沒有提高（產量 0.300 → 0.296）。
+
+沒種過試驗、但有每日氣象的地點，改用氣象推估當地偏差：
+  r = 當年平均 + u（地點）+ w（氣象相似度 × K）+ v（地點 × 年份）+ e，氣象越像的試驗，基因型的表現型態越像。
 
 檢查：輪流藏起一整年，用其他年份預測該年各地點，比較「當地預測」和「整體預測」誰的 r 高。
 輸出：by_location.csv（每個地點 × 材料）、locations.json（每個地點的資料量與檢查結果）
@@ -17,6 +20,8 @@ from scipy.optimize import minimize
 from lib import EigenMM, env_blue
 
 MIN_ENTRIES = 20   # 一場試驗至少要有這麼多材料，才用來估計當地偏差與檢查
+MIN_SITES = 8      # 至少要有這麼多個「有氣象又有試驗」的地點，才用氣象推估沒種過的地點
+SOLVE_DIM = 4000   # 氣象模型的方程式大小上限（試驗數 × 基因型主成分數）
 MAX_REML = 1500    # 估變方時每個地點最多用這麼多筆（隨機抽，固定亂數種子）；預測仍用全部資料
 
 
@@ -102,13 +107,123 @@ def average(rows):
     return out
 
 
+# ---------- 沒種過試驗的地點：每日氣象 ----------
+def season(k):
+    """一場試驗的每日氣象 → 指標。依累積有效積溫（10–30°C）把生長季分成四段，各段計算溫度、高溫日、雨量、日射等"""
+    k = k.sort_values("date").reset_index(drop=True)
+    if len(k) < 30 or k.tmax_c.isna().all() or k.tmin_c.isna().all(): return None
+    t = k[["tmax_c", "tmin_c"]].interpolate(limit_direction="both")
+    heat = (t.clip(10, 30).mean(axis=1) - 10).cumsum().values
+    part = np.minimum((heat / heat[-1] if heat[-1] > 0 else np.arange(1, len(k) + 1) / len(k)) * 4, 3).astype(int)
+    m = t.mean(axis=1); vpd = 0.6108 * np.exp(17.27 * m / (m + 237.3)) * (1 - k.rh_pct / 100)
+    day = pd.DataFrame({"tmax": t.tmax_c, "tmin": t.tmin_c, "hot": (t.tmax_c > 32) * 1.0, "dry": (k.precip_mm < 1).where(k.precip_mm.notna()) * 1.0,
+                        "solar": k.solar_mj, "vpd": vpd}).astype(float)
+    f = day.groupby(part).mean()
+    f["rain"] = np.log1p(k.precip_mm.groupby(part).sum(min_count=1)); f["days"] = pd.Series(part).value_counts()
+    return {f"{c}{q}": f[c].get(q, np.nan) for c in f for q in range(4)}
+
+
+def seasons(weather):
+    w = weather.copy()
+    for c in ("tmax_c", "tmin_c", "precip_mm", "solar_mj", "rh_pct"):
+        w[c] = pd.to_numeric(w[c], errors="coerce") if c in w else np.nan
+    f = {s: season(k) for s, k in w.groupby("study_id")}
+    return pd.DataFrame({s: x for s, x in f.items() if x}).T.astype(float)
+
+
+def similarity(F, train):
+    """氣象相似度矩陣；標準化只用訓練試驗的平均與標準差"""
+    a = F.loc[train]
+    Z = ((F - a.mean()) / a.std().replace(0, np.nan)).clip(-3, 3).dropna(axis=1, how="all").fillna(0).values
+    return Z @ Z.T / Z.shape[1]
+
+
+class Joint:
+    """所有試驗一起解。基因型以 K 的主成分 P 表示，每場試驗的偏差係數 β_e ~ N(0, S ⊗ I)，S 是試驗之間的共變方（以 σ²_e 為單位）"""
+
+    def __init__(self, d, envs, P):
+        k = P.shape[1]
+        self.D, self.h, self.yy, self.n = np.zeros((len(envs), k, k)), np.zeros((len(envs), k)), 0.0, 0
+        for j, e in enumerate(envs):
+            x = d[d.study_id == e]
+            A = P[x.i.values]; A = A - A.mean(0); y = x.r.values - x.r.mean()
+            self.D[j], self.h[j] = A.T @ A, A.T @ y
+            self.yy += y @ y; self.n += len(x) - 1
+
+    def solve(self, S):
+        L = np.linalg.cholesky(S + 1e-8 * np.eye(len(S)))
+        E, k = self.h.shape
+        LD = np.einsum("ea,eij->eaij", L, self.D)
+        M = np.einsum("eaij,eb->aibj", LD, L, optimize=True).reshape(E * k, E * k)
+        M[np.diag_indices(E * k)] += 1
+        c = cho_factor(M, lower=True, overwrite_a=True, check_finite=False)
+        h = (L.T @ self.h).ravel(); g = cho_solve(c, h)
+        return np.linalg.solve(L.T, g.reshape(E, k)), 0.5 * (self.n * np.log((self.yy - h @ g) / self.n) + 2 * np.log(np.diag(c[0])).sum())
+
+
+class Weather:
+    """用氣象相似度推估沒種過的地點。d 只含有氣象的試驗；F 每列一場試驗，或一個沒種過的地點"""
+
+    def __init__(self, d, F, K):
+        k = max(10, min(60, SOLVE_DIM // d.study_id.nunique()))
+        ev, U = np.linalg.eigh(K)
+        self.d, self.F, self.K = d, F, K
+        self.P = U[:, ::-1][:, :k] * np.sqrt(np.clip(ev[::-1][:k], 0, None))
+        self.loc = d.groupby("study_id")["loc"].first()
+
+    def parts(self, envs):
+        l = self.loc[envs].values
+        return (l[:, None] == l[None]).astype(float), np.eye(len(envs))
+
+    def fit(self, base):
+        envs = sorted(self.d.study_id.unique())
+        J = Joint(self.d.assign(r=self.d.y - base[self.d.i.values]), envs, self.P)
+        (L, I), W = self.parts(envs), similarity(self.F.loc[envs], envs)
+        f = lambda p: J.solve(np.exp(p[0]) * L + np.exp(p[1]) * I + np.exp(p[2]) * W)[1]
+        self.v = np.exp(minimize(f, [-2, -2, -2], method="Nelder-Mead", bounds=[(-9, 3)] * 3, options={"xatol": 0.2, "fatol": 0.3, "maxfev": 45}).x)
+        return self
+
+    def predict(self, d, base, to):
+        """用 d 的試驗估計，推估 to（F 的列名）的當地偏差，回傳 {列名: 每個材料的偏差}"""
+        envs = sorted(d.study_id.unique()); n = len(envs)
+        L, I = self.parts(envs); W = similarity(self.F.loc[envs + to], envs)
+        b, _ = Joint(d.assign(r=d.y - base[d.i.values]), envs, self.P).solve(self.v[0] * L + self.v[1] * I + self.v[2] * W[:n, :n])
+        return dict(zip(to, (self.v[2] * W[n:, :n] @ b) @ self.P.T))
+
+    def check(self, C, tester):
+        """模擬「新地點、新年份」：同時藏起一年與一部分地點，用其餘試驗預測藏起來的試驗"""
+        d, out = self.d, []
+        locs = sorted(d["loc"].unique()); fold = dict(zip(locs, np.random.default_rng(0).permutation(len(locs)) % 5))
+        q, years = d["loc"].map(fold), sorted(d.year.unique())
+        for yr in years:
+            for f in range(5):
+                hide = (q == f) & (d.year == yr)
+                tr = d[(q != f) & ((d.year != yr) | (len(years) == 1))]
+                if not hide.any() or tr["loc"].nunique() < 4 or tr.i.nunique() < MIN_ENTRIES: continue
+                te = d[hide]; m = overall(tr[["study_id", "i", "y"]], self.K, C)
+                u = self.predict(tr, m, sorted(te.study_id.unique()))
+                for s, k in te.groupby("study_id"):
+                    i = k.i.values; out.append(scores(k.y.values, m[i], (m + u[s])[i], tester[i]))
+        return average(out)
+
+
+def new_sites(trials, weather, d):
+    """沒有田間資料、但有每日氣象的地點。回傳（指標表, 沒種過的地點）；同一地點有多年氣象時取平均"""
+    F = seasons(weather[weather.study_id.isin(trials.index)])
+    if F.empty: return F, []
+    l = trials.location[F.index]
+    sites = sorted(set(l[l != ""]) - set(d["loc"]))
+    if sites: F = pd.concat([F, F[l.isin(sites).values].groupby(l[l.isin(sites)].values).mean().rename(index=lambda x: ("地點", x))])
+    return F, sites
+
+
 def status(c):
-    """checked：藏年份檢查中，當地預測比整體預測準；not_better：沒有比較準；unchecked：只有一年資料，無法檢查"""
+    """checked：藏年份檢查中，當地預測比整體預測準；not_better：沒有比較準；unchecked：只有一年資料，無法檢查；weather：沒種過，用氣象推估"""
     if not c["n_check"] or c["r_local"] is None or c["r_overall"] is None: return "unchecked"
     return "checked" if c["r_local"] > max(c["r_overall"], 0) else "not_better"
 
 
-def run(out, plots, trials, ids, info, K, C, rank, used, note):
+def run(out, plots, trials, ids, info, K, C, rank, used, note, weather=None):
     """rank：project_analyze 的排名表（以材料代號為索引）；used：{性狀: 選拔權重}"""
     ix = pd.Series(np.arange(len(ids)), index=ids)
     d0 = plots[plots.germplasm_id.isin(ids)]
@@ -120,7 +235,8 @@ def run(out, plots, trials, ids, info, K, C, rank, used, note):
     show = info.type.isin(kinds[kinds >= MIN_ENTRIES].index).values
     if os.path.exists(f"{out}/targets.json"):  # 有指定要預測的材料時，只排名這些材料
         show &= ids.isin(json.load(open(f"{out}/targets.json", encoding="utf-8")))
-    locs, pred, index = {}, {}, {}
+    locs, pred, index, hidden = {}, {}, {}, {}
+    F, sites = new_sites(trials, weather, d0) if weather is not None else (None, [])
     for t, w in used.items():
         d = d0[["study_id", "loc", "year", "i"]].assign(y=d0[t]).dropna().groupby(["study_id", "loc", "year", "i"], as_index=False).y.mean()
         base = rank[f"{t}_pred"].loc[ids].values
@@ -146,6 +262,18 @@ def run(out, plots, trials, ids, info, K, C, rank, used, note):
             locs.setdefault(l, {})[t] = {"years": sorted(k.year.unique()), "n_entries": int(k.i.nunique()), "status": status(c), **c}
             pred.setdefault(l, {})[t] = base + u + level
             index[l] = index.get(l, 0) + w * (base + u - base.mean()) / sd  # 與整體選拔指數同一把尺，才能直接比較
+        if sites:
+            dw = d[d.study_id.isin(F.index) & (d.groupby("study_id").i.transform("size") >= MIN_ENTRIES)]
+            if dw["loc"].nunique() >= MIN_SITES:
+                M = Weather(dw, F, K).fit(base); u = M.predict(dw, base, [("地點", l) for l in sites])
+                hidden[t] = M.check(C, tester)
+                for l in sites:
+                    v = u["地點", l]
+                    locs.setdefault(l, {})[t] = {"years": [], "n_entries": 0, "status": "weather", **average([])}
+                    pred.setdefault(l, {})[t] = base + v
+                    index[l] = index.get(l, 0) + w * (base + v - base.mean()) / sd
+                print(f"氣象推估 {t}：{len(sites)} 個沒種過的地點；變方比 地點 {M.v[0]:.2f}、地點×年份 {M.v[1]:.2f}、氣象 {M.v[2]:.2f}", flush=True)
+            else: note(f"有氣象又有試驗的地點不到 {MIN_SITES} 個，沒有用氣象推估沒種過的地點")
         print(f"各地區 {t}：{len(B)} 個地點；變方比 地點 {a:.2f}、地點×年份 {b:.2f}", flush=True)
     full = [l for l in locs if len(locs[l]) == len(used)]
     lost = sorted(set(d0["loc"]) - set(full))
@@ -158,11 +286,11 @@ def run(out, plots, trials, ids, info, K, C, rank, used, note):
     for l in sorted(full):
         x = pd.DataFrame({"location": l, "germplasm_id": names, "parent1": info.parent1.values[show], "parent2": info.parent2.values[show],
                           "local_index": index[l][show], "overall_rank": whole,
-                          "n_local_trials": grown[l].reindex(np.where(show)[0]).fillna(0).astype(int).values})
+                          "n_local_trials": grown[l].reindex(np.where(show)[0]).fillna(0).astype(int).values if l in grown else 0})
         for t in used: x[f"{t}_local"] = pred[l][t][show]
         x = x.sort_values("local_index", ascending=False); x.insert(1, "local_rank", np.arange(1, len(x) + 1))
         rows.append(x)
     pd.concat(rows).round(4).to_csv(f"{out}/by_location.csv", index=False, encoding="utf-8-sig")
-    json.dump({"locations": [{"location": l, "traits": locs[l]} for l in sorted(full)]},
+    json.dump({"locations": [{"location": l, "traits": locs[l]} for l in sorted(full)], "weather_check": hidden},
               open(f"{out}/locations.json", "w", encoding="utf-8"), ensure_ascii=False, allow_nan=False)
     return True

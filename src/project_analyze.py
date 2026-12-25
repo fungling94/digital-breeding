@@ -378,7 +378,8 @@ pd.DataFrame(regions_all, columns=["trait", "marker", "chrom", "pos", "start", "
 if pj.get("by_location"):
     import locations
     both = 3 <= is_h.sum() <= n - 3
-    locations.run(OUT, plots, trials, ids, info, G, np.column_stack([np.ones(n), is_h]) if both else np.ones((n, 1)), rank, used, note)
+    locations.run(OUT, plots, trials, ids, info, G, np.column_stack([np.ones(n), is_h]) if both else np.ones((n, 1)), rank, used, note,
+                  table("weather") if "weather" in DS else None)
 
 # ---------- 建議雜交組合：前 20 名非雜交種兩兩組合，以雙親平均（加性）預測 ----------
 par = rank[rank.type != "hybrid"].head(20)

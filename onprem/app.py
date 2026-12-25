@@ -265,7 +265,7 @@ class Store:
 
 def location_csv(out):
     """各地點的資料量與「藏一年」檢查結果，寫成表格"""
-    text = {"checked": "藏一年時當地較準", "not_better": "藏一年時沒有較準", "unchecked": "只有一年資料，無法檢查"}
+    text = {"checked": "藏一年時當地較準", "not_better": "藏一年時沒有較準", "unchecked": "只有一年資料，無法檢查", "weather": "沒種過，用氣象推估"}
     keys = ["n_entries", "n_check", "r_overall", "r_local", "rt_overall", "rt_local"]
     with open(f"{out}/location_check.csv", "w", encoding="utf-8-sig", newline="") as f:
         w = csv.writer(f); w.writerow(["location", "trait", "check", "years", *keys])
